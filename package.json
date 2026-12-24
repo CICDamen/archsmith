@@ -1,0 +1,43 @@
+{
+  "name": "archsmith",
+  "version": "0.1.0",
+  "description": "Turn plain-text descriptions into clean draw.io architecture diagrams that follow your style and learn from your edits.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "archsmith": "dist/cli/main.js"
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "embed": "node scripts/embed-catalog.mjs",
+    "build": "npm run embed && tsc -p tsconfig.build.json",
+    "typecheck": "npm run embed && tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && vitest run",
+    "test:update-golden": "npm run build && UPDATE_GOLDEN=1 vitest run test/golden.test.ts"
+  },
+  "dependencies": {
+    "commander": "^15.1.0",
+    "elkjs": "0.12.2",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "fast-xml-parser": "^5.12.2",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

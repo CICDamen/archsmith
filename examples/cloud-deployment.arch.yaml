@@ -1,0 +1,53 @@
+# Cloud deployment: nested AWS boundaries (cloud > region > VPC > subnets).
+title: Web shop on AWS
+direction: left-to-right
+
+groups:
+  aws:
+    service: aws-cloud
+  region:
+    service: aws-region
+    label: eu-west-1
+    parent: aws
+  vpc:
+    service: aws-vpc
+    label: Shop VPC
+    parent: region
+  public:
+    service: aws-public-subnet
+    parent: vpc
+  private:
+    service: aws-subnet
+    parent: vpc
+
+nodes:
+  shopper:
+    service: user
+    label: Shopper
+  gateway:
+    service: aws-api-gateway
+    label: Public API
+    group: region
+  web:
+    service: aws-lambda
+    label: Storefront
+    group: public
+  orders:
+    service: aws-eks
+    label: Order services
+    group: private
+  db:
+    service: aws-rds
+    label: Orders DB
+    group: private
+  assets:
+    service: aws-s3
+    label: Product images
+    group: region
+
+flows:
+  - { from: shopper, to: gateway, label: HTTPS }
+  - { from: gateway, to: web }
+  - { from: web, to: orders, label: place order }
+  - { from: orders, to: db }
+  - { from: web, to: assets, label: read }

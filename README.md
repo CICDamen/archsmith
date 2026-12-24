@@ -1,2 +1,93 @@
 # archsmith
+
 Turn plain-text descriptions into clean draw.io architecture diagrams that follow your style and learn from your edits.
+
+archsmith takes a small YAML **diagram spec** (groups, services and the flows between them) and produces a laid-out `.drawio` file using the vendor icons that ship with draw.io. It's built for cloud deployment diagrams, data platforms and AI reference architectures, including ones that mix AWS, Azure and GCP.
+
+> Status: early. This is the deterministic core (`spec -> layout -> .drawio`). A live preview (`archsmith studio`), a draw.io shape library, importing existing drawings, conventions, learning from your edits and a free-text LLM front end are planned. See `openspec/`.
+
+## Install
+
+Requires Node.js 20 or newer.
+
+```sh
+git clone <this repository> && cd archsmith
+npm install
+npm run build
+npm link        # puts `archsmith` on your PATH
+```
+
+## Quick start
+
+Write a spec, `checkout.arch.yaml`:
+
+```yaml
+title: Checkout AI assistant
+direction: left-to-right
+
+groups:
+  gateway: { label: AI Gateway }
+  compute: { label: Compute }
+  storage: { label: Storage }
+
+nodes:
+  apim:    { service: azure-apim, group: gateway }
+  api:     { service: aws-lambda, group: compute, label: Checkout API }
+  llm:     { service: azure-openai, group: compute }
+  docs:    { service: aws-s3, group: storage, label: Product docs }
+  vectors: { service: azure-ai-search, group: storage }
+
+flows:
+  - { from: apim, to: api, step: 1 }
+  - { from: api, to: llm, step: 2, label: prompt }
+  - { from: api, to: vectors, step: 3, label: retrieve }
+  - { from: docs, to: vectors, label: index nightly }
+```
+
+Render it:
+
+```sh
+archsmith render checkout.arch.yaml          # writes checkout.drawio
+```
+
+Then open `checkout.drawio` in [draw.io](https://www.drawio.com) (desktop, web or the VS Code extension).
+
+## Commands
+
+```sh
+archsmith render <spec-file> [--output <path> | -o -] [--catalog <file>]...
+archsmith catalog list [--vendor aws|azure|gcp|generic] [--role <role>] [--kind node|group] [--json] [--catalog <file>]...
+archsmith --help | --version
+```
+
+- `render` validates the spec and writes the drawing next to it (`<name>.drawio`), to `--output`, or to standard output with `-o -`. If anything is wrong, it lists every problem with its line and column, exits with code 1 and leaves any existing drawing untouched.
+- `catalog list` shows the services and group types you can use, with their vendor and role.
+- `--catalog <file>` adds your own services or restyles built-in ones. Repeat it for several files; later files win.
+
+## Docs
+
+- [Diagram spec format](docs/spec-format.md)
+- [Service catalog and your own catalog files](docs/catalog.md)
+
+## Library
+
+The core runs in Node and in browsers:
+
+```ts
+import { render } from "archsmith";
+
+const drawio = await render(specText, { catalogs: [myCatalogYaml] });
+```
+
+`render` throws an `ArchsmithError` carrying every diagnostic. Use `renderSpec` to get a result object instead.
+
+## Development
+
+```sh
+npm test                    # builds, then runs all tests
+npm run test:update-golden  # re-render the example drawings after an intended change
+```
+
+## License
+
+Apache-2.0

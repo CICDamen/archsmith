@@ -1,0 +1,64 @@
+# AI reference architecture: capability blocks, mixed vendors, numbered flows.
+title: Retrieval-augmented assistant
+direction: left-to-right
+
+groups:
+  apps: { label: Apps }
+  gateway: { label: AI Gateway }
+  orchestration: { label: Orchestration }
+  models: { label: Models }
+  knowledge: { label: Knowledge }
+
+nodes:
+  employee:
+    service: user
+    label: Employee
+  chat:
+    service: generic-service
+    label: Chat app
+    group: apps
+  apim:
+    service: azure-apim
+    label: AI gateway
+    group: gateway
+  agent:
+    service: azure-aks
+    label: Agent runtime
+    group: orchestration
+  indexer:
+    service: azure-functions
+    label: Indexer
+    group: orchestration
+  gpt:
+    service: azure-openai
+    group: models
+  claude:
+    service: aws-bedrock
+    group: models
+  gemini:
+    service: gcp-vertex-ai
+    group: models
+  search:
+    service: azure-ai-search
+    label: Vector index
+    group: knowledge
+  docs:
+    service: aws-s3
+    label: Policy documents
+    group: knowledge
+  wiki:
+    service: gcp-cloud-storage
+    label: Wiki export
+    group: knowledge
+
+flows:
+  - { from: employee, to: chat, step: 1, label: question }
+  - { from: chat, to: apim, step: 2 }
+  - { from: apim, to: agent, step: 3 }
+  - { from: agent, to: search, step: 4, label: retrieve }
+  - { from: agent, to: gpt, step: 5, label: generate }
+  - { from: agent, to: claude, label: fallback }
+  - { from: agent, to: gemini, label: evaluation }
+  - { from: docs, to: indexer }
+  - { from: wiki, to: indexer }
+  - { from: indexer, to: search, label: embed + upsert }
