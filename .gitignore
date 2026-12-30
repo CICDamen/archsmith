@@ -4,3 +4,4 @@ src/catalog/builtin.generated.ts
 *.tgz
 .DS_Store
 src/cli/spec-format.generated.ts
+src/catalog/packs.generated.ts

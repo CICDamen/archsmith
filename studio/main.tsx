@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
-import { renderSpec } from "../src/index.js";
-import { fetchSpec, fetchState, loadChat, resetChat, saveSpec, sendTurn, setChatModel, stopTurn, subscribe } from "./api.js";
+import { renderSpec, type CatalogSource } from "../src/index.js";
+import { fetchSpec, fetchState, type ServerState, loadChat, resetChat, saveSpec, sendTurn, setChatModel, stopTurn, subscribe } from "./api.js";
 import { App, type Studio } from "./components/App.js";
 import { ChatController, type ChatState } from "./chat-controller.js";
 import { SpecEditor } from "./codemirror.js";
@@ -8,6 +8,19 @@ import { StudioController, type StudioState } from "./controller.js";
 import { DrawioEmbed } from "./drawio-embed.js";
 import { EXAMPLE_SPEC } from "./example.js";
 import { Store } from "./store.js";
+
+/** Catalog sources whose icon files come from the server, which read them from disk. */
+function catalogSources(catalogs: ServerState["catalogs"]): CatalogSource[] {
+  return catalogs.map((c) => ({
+    text: c.text,
+    name: c.name,
+    readIcon: (path) => {
+      const b64 = c.icons[path];
+      if (b64 === undefined) return { error: "file not found" };
+      return { data: Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0)) };
+    },
+  }));
+}
 
 async function start(root: HTMLElement): Promise<void> {
   let server;
@@ -18,7 +31,7 @@ async function start(root: HTMLElement): Promise<void> {
     return;
   }
   const specPath = server.spec.path;
-  let catalogs = server.catalogs;
+  let catalogs = catalogSources(server.catalogs);
   document.title = `${specPath} · archsmith studio`;
 
   const studioStore = new Store<StudioState>({} as StudioState);
@@ -76,7 +89,7 @@ async function start(root: HTMLElement): Promise<void> {
     spec: (version) => void controller.diskChanged(version),
     catalog: () => {
       void fetchState().then((s) => {
-        catalogs = s.catalogs;
+        catalogs = catalogSources(s.catalogs);
         return controller.renderNow();
       });
     },

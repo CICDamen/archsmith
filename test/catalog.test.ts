@@ -19,7 +19,18 @@ describe("catalog file parsing", () => {
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.value).toEqual([
-      { id: "litellm", name: "LiteLLM", kind: "node", vendor: "generic", role: "ai-gateway", style: "rounded=1;", width: 64, height: 64 },
+      {
+        id: "litellm",
+        name: "LiteLLM",
+        kind: "node",
+        vendor: "generic",
+        role: "ai-gateway",
+        style: "rounded=1;",
+        width: 64,
+        height: 64,
+        tags: [],
+        origin: "user",
+      },
     ]);
   });
 
@@ -34,12 +45,16 @@ describe("catalog file parsing", () => {
     expect(d.line).toBe(2);
   });
 
-  test("bad vendor lists the allowed values", () => {
-    const res = parseCatalogFile(entry({ vendor: "oracle" }));
+  test("any kebab-case vendor is allowed", () => {
+    const res = parseCatalogFile(entry({ vendor: "snowflake" }));
+    expect(res.ok && res.value[0]!.vendor).toBe("snowflake");
+  });
+
+  test("vendor must be kebab-case", () => {
+    const res = parseCatalogFile(entry({ vendor: "Snow Flake" }));
     expect(res.ok).toBe(false);
     if (res.ok) return;
     expect(res.diagnostics[0]!.path).toBe("entries[0].vendor");
-    expect(res.diagnostics[0]!.message).toContain("aws, azure, gcp, generic");
   });
 
   test("duplicate ids within one file", () => {
@@ -128,8 +143,11 @@ describe("docs/catalog.md", () => {
     const doc = readFileSync(join(import.meta.dirname, "../docs/catalog.md"), "utf8");
     const example = doc.match(/```yaml catalog-example\n([\s\S]*?)```/)?.[1];
     expect(example).toBeDefined();
-    const res = loadCatalog([example!]);
+    const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>');
+    const readIcon = (path: string) => (path === "logos/snowflake.svg" ? { data: svg } : { error: "file not found" });
+    const res = loadCatalog([{ text: example!, name: "example.yaml", readIcon }]);
     expect(res.ok ? [] : res.diagnostics).toEqual([]);
     if (res.ok) expect(res.value.get("landing-zone")?.kind).toBe("group");
+    if (res.ok) expect(res.value.get("snowflake")?.style).toContain("image=data:image/svg+xml,");
   });
 });

@@ -1,5 +1,6 @@
 import * as z from "zod/v4";
-import { loadCatalog, type CatalogSource } from "../catalog/catalog.js";
+import { loadCatalog, type CatalogEntry, type CatalogSource } from "../catalog/catalog.js";
+import { searchCatalog } from "../catalog/search.js";
 import { formatDiagnostic } from "../diagnostics.js";
 import { renderSpec } from "../index.js";
 
@@ -40,11 +41,28 @@ function countOccurrences(haystack: string, needle: string): number {
 }
 
 const listCatalogInput = z.object({
-  vendor: z.enum(["aws", "azure", "gcp", "generic"]).optional().describe("Only entries from this vendor."),
+  vendor: z.string().optional().describe("Only entries from this vendor, e.g. aws, azure, gcp or generic."),
   role: z.string().optional().describe("Only entries with this role, e.g. llm-endpoint or object-storage."),
   kind: z.enum(["node", "group"]).optional().describe("Only nodes (services) or only groups (boundaries, containers)."),
   query: z.string().optional().describe("Case-insensitive text to match in the id, name or role."),
 });
+
+const findServiceInput = z.object({
+  query: z.string().min(1).describe("Words describing the service, e.g. 'redis cache', 'message queue', 'kafka', 'cosmos db'."),
+  vendor: z.string().optional().describe("Only entries from this vendor, e.g. aws, azure, gcp, kubernetes or a user vendor."),
+  kind: z.enum(["node", "group"]).optional().describe("Only nodes (services) or only groups (boundaries, containers)."),
+});
+
+/** Most entries find_service returns. */
+export const FIND_SERVICE_LIMIT = 15;
+
+const ORIGIN_LABEL = { user: "user catalog", builtin: "built-in", pack: "icon pack" } as const;
+
+function table(entries: CatalogEntry[], withOrigin: boolean): string {
+  const head = `id\tkind\tvendor\trole\tname${withOrigin ? "\tfrom" : ""}`;
+  const rows = entries.map((e) => `${e.id}\t${e.kind}\t${e.vendor}\t${e.role}\t${e.name}${withOrigin ? `\t${ORIGIN_LABEL[e.origin]}` : ""}`);
+  return [head, ...rows].join("\n");
+}
 
 /** A chat tool, independent of the backend that offers it to the model. */
 export interface ChatTool {
@@ -124,7 +142,7 @@ export function createChatTools(ctx: ChatToolContext): ChatTool[] {
   const listCatalog = defineTool({
     name: "list_catalog",
     description:
-      "List the services and group types the spec may use (built-in plus the user's catalog files), with id, name, kind, vendor and role. Use the id as `service:` in the spec. Filter to keep results short.",
+      "List the built-in and user catalog entries (common services, groups and the user's own entries), with id, name, kind, vendor and role. It leaves out the vendor icon packs; search those with find_service. Use the id as `service:` in the spec. Filter to keep results short.",
     input: listCatalogInput,
     run: ({ vendor, role, kind, query }) => {
       ctx.onToolStart?.("list_catalog", "Looking up services");
@@ -135,13 +153,28 @@ export function createChatTools(ctx: ChatToolContext): ChatTool[] {
       if (role) filter.role = role;
       if (kind) filter.kind = kind;
       const q = query?.toLowerCase();
-      const rows = catalog.value
-        .list(filter)
-        .filter((e) => !q || [e.id, e.name, e.role].some((s) => s.toLowerCase().includes(q)))
-        .map((e) => `${e.id}\t${e.kind}\t${e.vendor}\t${e.role}\t${e.name}`);
-      return rows.length === 0 ? "No catalog entries match." : `id\tkind\tvendor\trole\tname\n${rows.join("\n")}`;
+      const entries = catalog.value
+        .list({ ...filter, origins: ["builtin", "user"] })
+        .filter((e) => !q || [e.id, e.name, e.role].some((s) => s.toLowerCase().includes(q)));
+      return entries.length === 0 ? "No catalog entries match. Try find_service, which also searches the vendor icon packs." : table(entries, false);
     },
   });
 
-  return [readSpec, replaceInSpec, writeSpec, listCatalog];
+  const findService = defineTool({
+    name: "find_service",
+    description: `Search every catalog entry by words: the user's catalog files, the built-in catalog, and the vendor icon packs (thousands of draw.io icons for AWS, Azure, GCP, Kubernetes, Alibaba Cloud, Cloudflare and Salesforce). Returns at most ${FIND_SERVICE_LIMIT} entries, best match first. Use the id as \`service:\` in the spec.`,
+    input: findServiceInput,
+    run: ({ query, vendor, kind }) => {
+      ctx.onToolStart?.("find_service", `Searching for “${query}”`);
+      const catalog = loadCatalog(ctx.getCatalogs());
+      if (!catalog.ok) return `The catalog has problems:\n${catalog.diagnostics.map((d) => `- ${formatDiagnostic(d)}`).join("\n")}`;
+      const options: { vendor?: string; kind?: string; limit: number } = { limit: FIND_SERVICE_LIMIT };
+      if (vendor) options.vendor = vendor;
+      if (kind) options.kind = kind;
+      const entries = searchCatalog(catalog.value, query, options);
+      return entries.length === 0 ? "No catalog entries match. Try other words, or drop the vendor filter." : table(entries, true);
+    },
+  });
+
+  return [readSpec, replaceInSpec, writeSpec, listCatalog, findService];
 }

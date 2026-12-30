@@ -69,14 +69,16 @@ The chat needs Claude credentials: run `ant auth login`, set `ANTHROPIC_API_KEY`
 ```sh
 archsmith render <spec-file> [--output <path> | -o -] [--catalog <file>]...
 archsmith studio <spec-file> [--port <number>] [--no-open] [--catalog <file>]...
-archsmith catalog list [--vendor aws|azure|gcp|generic] [--role <role>] [--kind node|group] [--json] [--catalog <file>]...
+archsmith catalog list [--vendor <vendor>] [--role <role>] [--kind node|group] [--all] [--json] [--catalog <file>]...
+archsmith catalog search <words...> [--vendor <vendor>] [--kind node|group] [--limit <n>] [--json] [--catalog <file>]...
 archsmith --help | --version
 ```
 
 - `render` validates the spec and writes the drawing next to it (`<name>.drawio`), to `--output`, or to standard output with `-o -`. If anything is wrong, it lists every problem with its line and column, exits with code 1 and leaves any existing drawing untouched.
 - `studio` serves a local page with a live draw.io preview of the spec, a chat with Claude that edits it, and a YAML editor. It saves the spec back to its file.
-- `catalog list` shows the services and group types you can use, with their vendor and role.
-- `--catalog <file>` adds your own services or restyles built-in ones. Repeat it for several files; later files win.
+- `catalog list` shows the built-in services and group types, and yours, with their vendor and role. `--all` adds the vendor icon packs: about 2,200 draw.io icons for AWS, Azure, GCP, Kubernetes, Alibaba Cloud, Cloudflare and Salesforce.
+- `catalog search` finds entries by words across everything, for example `archsmith catalog search redis cache --vendor aws`.
+- `--catalog <file>` adds your own services, logos or restyles built-in ones. Repeat it for several files; later files win.
 
 ## Docs
 

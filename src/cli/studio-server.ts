@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { basename, dirname, join, resolve } from "node:path";
 import { ChatSession, SdkChatModel, type ChatEvent, type ChatModel } from "./chat.js";
 import { chatModelList } from "./chat-models.js";
-import { writeAtomic } from "./files.js";
+import { catalogIcons, iconReaderFor, writeAtomic } from "./files.js";
 
 export interface StudioServerOptions {
   /** The spec file to edit. It need not exist yet. */
@@ -33,7 +33,8 @@ export interface StudioServer {
 /** What `GET /api/state` returns. */
 export interface StudioState {
   spec: { path: string; text: string | null; version: string };
-  catalogs: { name: string; text: string }[];
+  /** Each catalog file's text, and the icon files it names as base64 by path, since the page can't read files. */
+  catalogs: { name: string; text: string; icons: Record<string, string> }[];
 }
 
 export const MISSING_VERSION = "missing";
@@ -132,14 +133,18 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
     const text = readOrNull(specPath);
     return {
       spec: { path: options.specPath, text, version: versionOf(text) },
-      catalogs: catalogPaths.map((p, i) => ({ name: options.catalogPaths[i]!, text: readOrNull(p) ?? "" })),
+      catalogs: catalogPaths.map((p, i) => {
+        const text = readOrNull(p) ?? "";
+        return { name: options.catalogPaths[i]!, text, icons: catalogIcons(p, text) };
+      }),
     };
   }
 
   const chat = new ChatSession({
     model: options.chatModel ?? new SdkChatModel(),
     ...chatModelList(options.chatModelId),
-    getCatalogs: () => catalogPaths.map((p, i) => ({ text: readOrNull(p) ?? "", name: options.catalogPaths[i]! })),
+    getCatalogs: () =>
+      catalogPaths.map((p, i) => ({ text: readOrNull(p) ?? "", name: options.catalogPaths[i]!, readIcon: iconReaderFor(p) })),
     sourceName: options.specPath,
   });
 
