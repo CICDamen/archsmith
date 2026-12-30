@@ -10,7 +10,7 @@ import { AgentSdkChatModel, AgentSdkLessonProposer } from "./agent-chat.js";
 import { SdkChatModel, type ChatModel } from "./chat.js";
 import { readCatalogs, readText, writeAtomic } from "./files.js";
 import { SdkLessonProposer, type LessonProposer } from "./lessons.js";
-import { startStudioServer, type StudioServer } from "./studio-server.js";
+import { isLoopbackAddress, startStudioServer, type StudioServer } from "./studio-server.js";
 
 /** The bundled studio page, next to the built CLI (dist/cli -> dist/studio). */
 const STUDIO_ASSETS = fileURLToPath(new URL("../studio/", import.meta.url));
@@ -164,12 +164,25 @@ function untilSignal(): Promise<void> {
   });
 }
 
-export async function runStudio(
-  specFile: string,
-  opts: { catalog: string[]; port: string | number; open: boolean; feedbackDir?: string },
-  io: Io,
-  deps: StudioDeps = {},
-): Promise<number> {
+/** A bare host name: letters, digits, dots and hyphens. */
+const HOST_NAME = /^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$/;
+
+export interface StudioOptions {
+  catalog: string[];
+  port: string | number;
+  open: boolean;
+  feedbackDir?: string;
+  /** The listen address; 127.0.0.1 by default. */
+  host?: string;
+  /** Host names to serve besides the loopback names. */
+  allowedHost?: string[];
+}
+
+/**
+ * Starts the studio for a spec file, or for a directory of specs (workspace mode).
+ * ARCHSMITH_ALLOWED_HOSTS adds comma-separated names to --allowed-host.
+ */
+export async function runStudio(target: string, opts: StudioOptions, io: Io, deps: StudioDeps = {}, env: NodeJS.ProcessEnv = process.env): Promise<number> {
   const port = Number(opts.port);
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
     return report(io, [{ path: "", message: `invalid port "${opts.port}"; use a number from 0 to 65535` }]);
@@ -178,9 +191,16 @@ export async function runStudio(
   for (const file of opts.catalog) {
     if (!existsSync(file)) errors.push({ path: "", source: file, message: "cannot read catalog file: file not found" });
   }
-  const specDir = dirname(resolve(specFile));
-  if (!existsSync(specDir) || !statSync(specDir).isDirectory()) {
-    errors.push({ path: "", source: specFile, message: `the spec's directory ${specDir} does not exist` });
+  const allowedHosts = [...(opts.allowedHost ?? []), ...(env.ARCHSMITH_ALLOWED_HOSTS ?? "").split(",")].map((h) => h.trim()).filter((h) => h !== "");
+  for (const name of allowedHosts) {
+    if (!HOST_NAME.test(name)) {
+      errors.push({ path: "", source: name, message: "not a host name; give a host name such as archsmith.example.com to --allowed-host" });
+    }
+  }
+  const workspace = existsSync(target) && statSync(target).isDirectory();
+  const specDir = workspace ? resolve(target) : dirname(resolve(target));
+  if (!workspace && (!existsSync(specDir) || !statSync(specDir).isDirectory())) {
+    errors.push({ path: "", source: target, message: `the spec's directory ${specDir} does not exist` });
   }
   const feedbackDir = resolve(opts.feedbackDir ?? join(specDir, ".archsmith"));
   if (existsSync(feedbackDir) && !statSync(feedbackDir).isDirectory()) {
@@ -188,18 +208,20 @@ export async function runStudio(
   }
   if (errors.length > 0) return report(io, errors);
 
-  const chatModel = deps.chatModel ?? defaultChatModel(process.env);
+  const chatModel = deps.chatModel ?? defaultChatModel(env);
   let server: StudioServer;
   try {
     server = await startStudioServer({
-      specPath: specFile,
+      ...(workspace ? { workspaceDir: specDir } : { specPath: target }),
       catalogPaths: opts.catalog,
       port,
+      host: opts.host,
+      allowedHosts,
       assetsDir: STUDIO_ASSETS,
       chatModel,
-      chatModelId: process.env.ARCHSMITH_MODEL,
+      chatModelId: env.ARCHSMITH_MODEL,
       feedbackDir,
-      lessonProposer: deps.lessonProposer ?? defaultLessonProposer(process.env),
+      lessonProposer: deps.lessonProposer ?? defaultLessonProposer(env),
     });
   } catch (e) {
     const err = e as NodeJS.ErrnoException;
@@ -210,11 +232,14 @@ export async function runStudio(
     return report(io, [{ path: "", message }]);
   }
 
-  io.out(`archsmith studio for ${specFile}\n${server.url}\n`);
+  // Listen for the stop signal before printing the URL, so a signal sent once the URL shows always stops cleanly.
+  const stop = deps.stopSignal ?? untilSignal();
+  const local = isLoopbackAddress(server.host);
+  io.out(`archsmith studio for ${target}\n${local ? server.url : `listening on ${server.host}:${server.port}`}\n`);
   if (chatModel instanceof AgentSdkChatModel) io.out("Chat: Claude subscription, through Claude Code\n");
   deps.onListening?.(server.url);
-  if (opts.open) (deps.openUrl ?? openInBrowser)(server.url, io);
-  await (deps.stopSignal ?? untilSignal());
+  if (opts.open && local) (deps.openUrl ?? openInBrowser)(server.url, io);
+  await stop;
   await server.close();
   return 0;
 }

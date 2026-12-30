@@ -11,14 +11,14 @@
 
 ## 2. Host options and the command
 
-- [ ] 2.1 Add `--host`, the repeatable `--allowed-host`, `ARCHSMITH_ALLOWED_HOSTS` and `/healthz` before the host check (design §7). Accept a directory argument with the `.archsmith`-in-workspace default, and add the startup error for a bad host name. Verify with `test/studio-cli.test.ts`:
+- [x] 2.1 Add `--host`, the repeatable `--allowed-host`, `ARCHSMITH_ALLOWED_HOSTS` and `/healthz` before the host check (design §7). Accept a directory argument with the `.archsmith`-in-workspace default, and add the startup error for a bad host name. Verify with `test/studio-cli.test.ts`:
   - workspace start printing the URL
   - `--host 0.0.0.0` printing `listening on 0.0.0.0:<port>` without opening a browser
   - an allowed host served, and another host 403
   - `/healthz` 200 for `Host: 10.42.0.17:4321`
   - the `https://…/` value rejected with exit code 1
   - `--help` listing the new options
-- [ ] 2.2 Document workspace mode, `--host`, `--allowed-host` and `ARCHSMITH_ALLOWED_HOSTS` in `docs/studio.md` (options table, page, limits) and the README commands. Verify the documented workspace command runs as written against a temporary directory.
+- [x] 2.2 Document workspace mode, `--host`, `--allowed-host` and `ARCHSMITH_ALLOWED_HOSTS` in `docs/studio.md` (options table, page, limits) and the README commands. Verify the documented workspace command runs as written against a temporary directory.
 
 ## 3. Page
 

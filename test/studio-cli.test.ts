@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -35,8 +36,8 @@ function noCredentials(): NodeJS.ProcessEnv {
   return { ...env, ANTHROPIC_CONFIG_DIR: join(dir, "anthropic-config") };
 }
 
-function studio(args: string[]): Run {
-  child = spawn(process.execPath, [CLI, "studio", ...args], { cwd: dir, env: noCredentials() });
+function studio(args: string[], env: NodeJS.ProcessEnv = {}): Run {
+  child = spawn(process.execPath, [CLI, "studio", ...args], { cwd: dir, env: { ...noCredentials(), ...env } });
   const run: Run = { stdout: "", stderr: "", exit: Promise.resolve(null) };
   child.stdout!.on("data", (c) => (run.stdout += c));
   child.stderr!.on("data", (c) => (run.stderr += c));
@@ -124,7 +125,7 @@ describe("archsmith studio", () => {
   test("--help lists the options", async () => {
     const run = studio(["--help"]);
     expect(await run.exit).toBe(0);
-    for (const option of ["--catalog <file>", "--port <number>", "--no-open", "4321", "--feedback-dir <dir>"]) expect(run.stdout).toContain(option);
+    for (const option of ["--catalog <file>", "--port <number>", "--no-open", "4321", "--feedback-dir <dir>", "--host <address>", "--allowed-host <name>", "ARCHSMITH_ALLOWED_HOSTS"]) expect(run.stdout).toContain(option);
   });
 
   test("a feedback path that is a file is refused", async () => {
@@ -151,5 +152,60 @@ describe("archsmith studio", () => {
     expect(res.status).toBe(200);
     expect(existsSync(join(dir, where, "feedback.jsonl"))).toBe(true);
     rmSync(join(dir, where), { recursive: true, force: true });
+  });
+
+  describe("workspace and hosting", () => {
+    /** Sends a GET with a chosen Host header, which fetch doesn't allow. */
+    function get(port: number, path: string, host: string) {
+      return new Promise<number>((resolve, reject) => {
+        const req = request({ host: "127.0.0.1", port, path, headers: { host }, setHost: false }, (res) => {
+          res.resume();
+          resolve(res.statusCode!);
+        });
+        req.on("error", reject);
+        req.end();
+      });
+    }
+
+    async function waitFor(run: Run, pattern: RegExp): Promise<RegExpExecArray> {
+      for (let i = 0; i < 100; i++) {
+        const match = pattern.exec(run.stdout);
+        if (match) return match;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      throw new Error(`no ${pattern} printed; stderr: ${run.stderr}`);
+    }
+
+    test("a directory starts a workspace and prints its URL", async () => {
+      mkdirSync(join(dir, "diagrams"));
+      writeFileSync(join(dir, "diagrams", "checkout.arch.yaml"), SPEC);
+      const run = studio(["diagrams", "--no-open", "--port", "0"]);
+      const url = await waitForUrl(run);
+      const list = (await (await fetch(`${url}api/diagrams`)).json()) as { mode: string; diagrams: { name: string }[] };
+      expect(list).toMatchObject({ mode: "workspace", diagrams: [{ name: "checkout.arch.yaml" }] });
+      child!.kill("SIGINT");
+      expect(await run.exit).toBe(0);
+    });
+
+    test("--host 0.0.0.0 prints where it listens, serves allowed hosts and answers /healthz for any host", async () => {
+      const run = studio([".", "--host", "0.0.0.0", "--allowed-host", "archsmith.example.com", "--port", "0"], { ARCHSMITH_ALLOWED_HOSTS: "studio.example.org, other.example.org" });
+      const port = Number((await waitFor(run, /listening on 0\.0\.0\.0:(\d+)/))[1]);
+      expect(run.stdout).not.toMatch(/http:\/\//);
+      expect(await get(port, "/api/diagrams", "archsmith.example.com")).toBe(200);
+      expect(await get(port, "/api/diagrams", "Studio.Example.org:443")).toBe(200);
+      expect(await get(port, "/api/diagrams", "attacker.example")).toBe(403);
+      expect(await get(port, "/healthz", "10.42.0.17:4321")).toBe(200);
+      expect(run.stderr).not.toContain("could not open a browser");
+      child!.kill("SIGTERM");
+      expect(await run.exit).toBe(0);
+    });
+
+    test("an allowed host that isn't a host name is refused", async () => {
+      const run = studio([".", "--no-open", "--port", "0", "--allowed-host", "https://archsmith.example.com/"]);
+      expect(await run.exit).toBe(1);
+      expect(run.stderr).toContain("https://archsmith.example.com/");
+      expect(run.stderr).toContain("archsmith.example.com");
+      expect(run.stderr).toContain("host name");
+    });
   });
 });

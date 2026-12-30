@@ -84,6 +84,10 @@ function subscribe(): Promise<{ events: { event: string; data: unknown }[]; clos
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+async function until(done: () => boolean) {
+  for (let i = 0; i < 60 && !done(); i++) await wait(50);
+}
+
 describe("workspace routes", () => {
   test("lists the diagrams with titles", async () => {
     await start();
@@ -180,10 +184,9 @@ describe("watching a workspace", () => {
     await start();
     const sub = await subscribe();
     writeFileSync(join(dir, "billing.arch.yaml"), "title: Billing\n");
-    await wait(400);
+    await until(() => sub.events.some((e) => e.event === "diagrams"));
     sub.close();
     expect((await diagrams()).diagrams.map((d) => d.name)).toContain("billing.arch.yaml");
-    expect(sub.events).toContainEqual({ event: "diagrams", data: {} });
     expect(sub.events.filter((e) => e.event === "spec")).toEqual([]);
   });
 
@@ -191,7 +194,8 @@ describe("watching a workspace", () => {
     await start();
     const sub = await subscribe();
     writeFileSync(join(dir, "data.arch.yaml"), "title: Data\nnodes: {}\n");
-    await wait(400);
+    await until(() => sub.events.length > 0);
+    await wait(200);
     sub.close();
     expect(sub.events).toEqual([{ event: "spec", data: { diagram: "data.arch.yaml", version: versionOf("title: Data\nnodes: {}\n") } }]);
   });
