@@ -1,0 +1,103 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+
+const CLI = join(import.meta.dirname, "../dist/cli/main.js");
+const SPEC = "title: T\nnodes:\n  docs: { service: aws-s3 }\n";
+
+let dir: string;
+let child: ChildProcess | undefined;
+let blocker: Server | undefined;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "archsmith-studio-cli-"));
+});
+afterEach(() => {
+  child?.kill("SIGKILL");
+  child = undefined;
+  blocker?.close();
+  blocker = undefined;
+  rmSync(dir, { recursive: true, force: true });
+});
+
+interface Run {
+  stdout: string;
+  stderr: string;
+  exit: Promise<number | null>;
+}
+
+function studio(args: string[]): Run {
+  child = spawn(process.execPath, [CLI, "studio", ...args], { cwd: dir });
+  const run: Run = { stdout: "", stderr: "", exit: Promise.resolve(null) };
+  child.stdout!.on("data", (c) => (run.stdout += c));
+  child.stderr!.on("data", (c) => (run.stderr += c));
+  run.exit = new Promise((resolve) => child!.on("exit", (code) => resolve(code)));
+  return run;
+}
+
+async function waitForUrl(run: Run): Promise<string> {
+  for (let i = 0; i < 100; i++) {
+    const url = /http:\/\/127\.0\.0\.1:\d+\//.exec(run.stdout)?.[0];
+    if (url) return url;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error(`no URL printed; stderr: ${run.stderr}`);
+}
+
+describe("archsmith studio", () => {
+  test("prints its URL, serves the spec, and exits 0 on SIGINT", async () => {
+    writeFileSync(join(dir, "spec.arch.yaml"), SPEC);
+    const run = studio(["spec.arch.yaml", "--no-open", "--port", "0"]);
+    const url = await waitForUrl(run);
+    const state = (await (await fetch(`${url}api/state`)).json()) as { spec: { text: string; path: string } };
+    expect(state.spec.text).toBe(SPEC);
+    expect(state.spec.path).toBe("spec.arch.yaml");
+    expect((await fetch(url)).status).toBe(200);
+    child!.kill("SIGINT");
+    expect(await run.exit).toBe(0);
+  });
+
+  test("exits 0 on SIGTERM too", async () => {
+    const run = studio(["new.arch.yaml", "--no-open", "--port", "0"]);
+    await waitForUrl(run);
+    child!.kill("SIGTERM");
+    expect(await run.exit).toBe(0);
+  });
+
+  test("port in use", async () => {
+    blocker = createServer();
+    await new Promise<void>((r) => blocker!.listen(0, "127.0.0.1", r));
+    const port = (blocker.address() as { port: number }).port;
+    const run = studio(["spec.arch.yaml", "--no-open", "--port", String(port)]);
+    expect(await run.exit).toBe(1);
+    expect(run.stderr).toContain(`port ${port} is already in use`);
+    expect(run.stderr).toContain("--port");
+  });
+
+  test("missing catalog file", async () => {
+    const run = studio(["spec.arch.yaml", "--no-open", "--port", "0", "--catalog", "missing.yaml"]);
+    expect(await run.exit).toBe(1);
+    expect(run.stderr).toContain("missing.yaml");
+  });
+
+  test("missing spec directory", async () => {
+    const run = studio(["nowhere/spec.arch.yaml", "--no-open", "--port", "0"]);
+    expect(await run.exit).toBe(1);
+    expect(run.stderr).toContain("does not exist");
+  });
+
+  test("invalid port", async () => {
+    const run = studio(["spec.arch.yaml", "--no-open", "--port", "http"]);
+    expect(await run.exit).toBe(1);
+    expect(run.stderr).toContain('invalid port "http"');
+  });
+
+  test("--help lists the options", async () => {
+    const run = studio(["--help"]);
+    expect(await run.exit).toBe(0);
+    for (const option of ["--catalog <file>", "--port <number>", "--no-open", "4321"]) expect(run.stdout).toContain(option);
+  });
+});

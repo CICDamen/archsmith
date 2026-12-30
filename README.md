@@ -4,7 +4,7 @@ Turn plain-text descriptions into clean draw.io architecture diagrams that follo
 
 archsmith takes a small YAML **diagram spec** (groups, services and the flows between them) and produces a laid-out `.drawio` file using the vendor icons that ship with draw.io. It's built for cloud deployment diagrams, data platforms and AI reference architectures, including ones that mix AWS, Azure and GCP.
 
-> Status: early. This is the deterministic core (`spec -> layout -> .drawio`). A live preview (`archsmith studio`), a draw.io shape library, importing existing drawings, conventions, learning from your edits and a free-text LLM front end are planned. See `openspec/`.
+> Status: early. This is the deterministic core (`spec -> layout -> .drawio`) with a live preview, `archsmith studio`. A draw.io shape library, importing existing drawings, conventions, learning from your edits and a free-text LLM front end are planned. See `openspec/`.
 
 ## Install
 
@@ -52,15 +52,27 @@ archsmith render checkout.arch.yaml          # writes checkout.drawio
 
 Then open `checkout.drawio` in [draw.io](https://www.drawio.com) (desktop, web or the VS Code extension).
 
+## Studio
+
+To see the drawing while you write the spec:
+
+```sh
+archsmith studio checkout.arch.yaml
+```
+
+This opens a page at `http://127.0.0.1:4321/` with the spec in an editor next to a draw.io preview. The preview redraws shortly after you stop typing, and errors show up next to the lines they're on. Press Ctrl+S (Cmd+S on macOS) to save the spec. Stop the studio with Ctrl+C. The preview loads draw.io from embed.diagrams.net, so it needs internet access. See [the studio guide](docs/studio.md).
+
 ## Commands
 
 ```sh
 archsmith render <spec-file> [--output <path> | -o -] [--catalog <file>]...
+archsmith studio <spec-file> [--port <number>] [--no-open] [--catalog <file>]...
 archsmith catalog list [--vendor aws|azure|gcp|generic] [--role <role>] [--kind node|group] [--json] [--catalog <file>]...
 archsmith --help | --version
 ```
 
 - `render` validates the spec and writes the drawing next to it (`<name>.drawio`), to `--output`, or to standard output with `-o -`. If anything is wrong, it lists every problem with its line and column, exits with code 1 and leaves any existing drawing untouched.
+- `studio` serves a local editor with a live draw.io preview of the spec, and saves the spec back to its file.
 - `catalog list` shows the services and group types you can use, with their vendor and role.
 - `--catalog <file>` adds your own services or restyles built-in ones. Repeat it for several files; later files win.
 
@@ -68,6 +80,7 @@ archsmith --help | --version
 
 - [Diagram spec format](docs/spec-format.md)
 - [Service catalog and your own catalog files](docs/catalog.md)
+- [Studio](docs/studio.md)
 
 ## Library
 
