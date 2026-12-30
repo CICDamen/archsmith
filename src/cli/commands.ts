@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 import { loadCatalog } from "../catalog/catalog.js";
 import { formatDiagnostic, type Diagnostic } from "../diagnostics.js";
 import { renderSpec } from "../index.js";
+import { AgentSdkChatModel } from "./agent-chat.js";
+import { SdkChatModel, type ChatModel } from "./chat.js";
 import { readCatalogs, readText, writeAtomic } from "./files.js";
 import { startStudioServer, type StudioServer } from "./studio-server.js";
 
@@ -88,6 +90,8 @@ export interface StudioDeps {
   stopSignal?: Promise<void>;
   /** Called once the server listens, with its URL. */
   onListening?: (url: string) => void;
+  /** The model behind the chat; by default Claude, picked by ARCHSMITH_MODEL (see defaultChatModel). */
+  chatModel?: ChatModel;
 }
 
 /** Opens a URL with the platform's opener; a failure only prints a note, since the URL is already shown. */
@@ -140,9 +144,16 @@ export async function runStudio(
   }
   if (errors.length > 0) return report(io, errors);
 
+  const chatModel = deps.chatModel ?? defaultChatModel(process.env);
   let server: StudioServer;
   try {
-    server = await startStudioServer({ specPath: specFile, catalogPaths: opts.catalog, port, assetsDir: STUDIO_ASSETS });
+    server = await startStudioServer({
+      specPath: specFile,
+      catalogPaths: opts.catalog,
+      port,
+      assetsDir: STUDIO_ASSETS,
+      chatModel,
+    });
   } catch (e) {
     const err = e as NodeJS.ErrnoException;
     const message =
@@ -153,9 +164,19 @@ export async function runStudio(
   }
 
   io.out(`archsmith studio for ${specFile}\n${server.url}\n`);
+  if (chatModel instanceof AgentSdkChatModel) io.out("Chat: Claude subscription, through Claude Code\n");
   deps.onListening?.(server.url);
   if (opts.open) (deps.openUrl ?? openInBrowser)(server.url, io);
   await (deps.stopSignal ?? untilSignal());
   await server.close();
   return 0;
+}
+
+/**
+ * With CLAUDE_CODE_OAUTH_TOKEN set, the chat runs through Claude Code on the
+ * Claude subscription; otherwise it calls the Claude API with the SDK's credentials.
+ */
+export function defaultChatModel(env: NodeJS.ProcessEnv): ChatModel {
+  const model = env.ARCHSMITH_MODEL || undefined;
+  return env.CLAUDE_CODE_OAUTH_TOKEN ? new AgentSdkChatModel({ model, env }) : new SdkChatModel({ model });
 }

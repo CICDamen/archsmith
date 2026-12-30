@@ -1,4 +1,5 @@
 // The studio server's HTTP API, as the page uses it.
+import { TurnRejected, type ChatMessage } from "./chat-controller.js";
 import type { DiskSpec, SaveResult } from "./controller.js";
 
 export interface ServerState {
@@ -43,4 +44,44 @@ export function subscribe(handlers: ServerEvents): () => void {
   source.addEventListener("open", () => handlers.connection(true));
   source.addEventListener("error", () => handlers.connection(false));
   return () => source.close();
+}
+
+const JSON_HEADERS = { "content-type": "application/json" };
+
+export async function sendTurn(message: string, specText: string): Promise<AsyncIterable<string>> {
+  const res = await fetch("/api/chat", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ message, specText }) });
+  if (!res.ok || !res.body) {
+    const text = await res.text();
+    throw new TurnRejected(res.status, res.status === 409 ? "Claude is already working on a turn, maybe in another tab." : text || `the server answered ${res.status}`);
+  }
+  const body = res.body.pipeThrough(new TextDecoderStream());
+  return {
+    async *[Symbol.asyncIterator]() {
+      const reader = body.getReader();
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) return;
+          yield value;
+        }
+      } finally {
+        reader.releaseLock();
+      }
+    },
+  };
+}
+
+export async function stopTurn(): Promise<void> {
+  await fetch("/api/chat/stop", { method: "POST", headers: JSON_HEADERS, body: "{}" });
+}
+
+export async function loadChat(): Promise<{ messages: ChatMessage[]; running: boolean }> {
+  const res = await fetch("/api/chat", { cache: "no-store" });
+  if (!res.ok) throw new Error(`the server answered ${res.status}`);
+  return (await res.json()) as { messages: ChatMessage[]; running: boolean };
+}
+
+export async function resetChat(): Promise<void> {
+  const res = await fetch("/api/chat", { method: "DELETE" });
+  if (!res.ok) throw new Error((await res.text()) || `the server answered ${res.status}`);
 }

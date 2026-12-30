@@ -39,6 +39,8 @@ export interface StudioState {
   saving: boolean;
   /** A save or load failure to show the user. */
   error: string | null;
+  /** Whether a chat turn is running: the editor is read-only and disk changes wait. */
+  turnRunning: boolean;
 }
 
 export class StudioController {
@@ -49,6 +51,8 @@ export class StudioController {
   private timer: unknown = null;
   private renderSeq = 0;
   private shownSeq = 0;
+  // The latest disk version announced during a chat turn, applied when the turn ends.
+  private heldDiskVersion: string | null = null;
   readonly state: StudioState;
 
   constructor(initial: DiskSpec, exampleText: string, deps: ControllerDeps) {
@@ -67,6 +71,7 @@ export class StudioController {
       xml: null,
       saving: false,
       error: null,
+      turnRunning: false,
     };
   }
 
@@ -124,8 +129,27 @@ export class StudioController {
     }
   }
 
+  /** A chat turn starts: its edits arrive through `edit`, and disk changes wait until it ends. */
+  beginTurn(): void {
+    this.state.turnRunning = true;
+    this.emit();
+  }
+
+  /** The chat turn ended: apply a disk change that arrived during it. */
+  async endTurn(): Promise<void> {
+    this.state.turnRunning = false;
+    const held = this.heldDiskVersion;
+    this.heldDiskVersion = null;
+    this.emit();
+    if (held !== null) await this.diskChanged(held);
+  }
+
   /** The spec file changed on disk. */
   async diskChanged(version: string): Promise<void> {
+    if (this.state.turnRunning) {
+      this.heldDiskVersion = version;
+      return;
+    }
     if (version === this.state.diskVersion) return;
     if (this.state.dirty) {
       this.state.conflict = { version };
@@ -137,6 +161,7 @@ export class StudioController {
 
   /** Replaces the editor text with the file's current text. */
   async reloadFromDisk(): Promise<void> {
+    if (this.state.turnRunning) return;
     let disk: DiskSpec;
     try {
       disk = await this.deps.fetchSpec();

@@ -4,7 +4,7 @@ Turn plain-text descriptions into clean draw.io architecture diagrams that follo
 
 archsmith takes a small YAML **diagram spec** (groups, services and the flows between them) and produces a laid-out `.drawio` file using the vendor icons that ship with draw.io. It's built for cloud deployment diagrams, data platforms and AI reference architectures, including ones that mix AWS, Azure and GCP.
 
-> Status: early. This is the deterministic core (`spec -> layout -> .drawio`) with a live preview, `archsmith studio`. A draw.io shape library, importing existing drawings, conventions, learning from your edits and a free-text LLM front end are planned. See `openspec/`.
+> Status: early. This is the deterministic core (`spec -> layout -> .drawio`) with `archsmith studio`, a local page where you change a spec by chatting with Claude while the draw.io preview redraws. A draw.io shape library, importing existing drawings, conventions and learning from your edits are planned. See `openspec/`.
 
 ## Install
 
@@ -60,7 +60,9 @@ To see the drawing while you write the spec:
 archsmith studio checkout.arch.yaml
 ```
 
-This opens a page at `http://127.0.0.1:4321/` with the spec in an editor next to a draw.io preview. The preview redraws shortly after you stop typing, and errors show up next to the lines they're on. Press Ctrl+S (Cmd+S on macOS) to save the spec. Stop the studio with Ctrl+C. The preview loads draw.io from embed.diagrams.net, so it needs internet access. See [the studio guide](docs/studio.md).
+This opens a page at `http://127.0.0.1:4321/` with a draw.io preview of the spec and a chat with Claude. Describe a change ("add a queue between the API and the database") and Claude edits the spec while the preview redraws. The YAML editor opens with **Spec**. Changes stay unsaved until you press Ctrl+S (Cmd+S on macOS). Stop the studio with Ctrl+C.
+
+The chat needs Claude credentials: run `ant auth login`, set `ANTHROPIC_API_KEY`, or set `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) to use a Claude subscription. The rest of the studio works without them. The studio needs internet access for the preview and the chat. See [the studio guide](docs/studio.md).
 
 ## Commands
 
@@ -72,7 +74,7 @@ archsmith --help | --version
 ```
 
 - `render` validates the spec and writes the drawing next to it (`<name>.drawio`), to `--output`, or to standard output with `-o -`. If anything is wrong, it lists every problem with its line and column, exits with code 1 and leaves any existing drawing untouched.
-- `studio` serves a local editor with a live draw.io preview of the spec, and saves the spec back to its file.
+- `studio` serves a local page with a live draw.io preview of the spec, a chat with Claude that edits it, and a YAML editor. It saves the spec back to its file.
 - `catalog list` shows the services and group types you can use, with their vendor and role.
 - `--catalog <file>` adds your own services or restyles built-in ones. Repeat it for several files; later files win.
 

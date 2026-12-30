@@ -13,7 +13,7 @@ const CORE_FILES = ["src/index.ts", "src/diagnostics.ts"];
 /** Bare packages the core may import; everything else must be relative. */
 const ALLOWED_PACKAGES = ["yaml", "zod", "elkjs/lib/elk.bundled.js"];
 /** The studio's browser code may also import CodeMirror. */
-const STUDIO_PACKAGE_PREFIXES = ["@codemirror/"];
+const STUDIO_PACKAGE_PREFIXES = ["@codemirror/", "react", "react-dom", "lucide-react"];
 
 const NODE_BUILTINS = new Set(builtinModules.flatMap((m) => [m, `node:${m}`]));
 const NODE_GLOBALS = /\b(process|Buffer|__dirname|__filename|require)\s*[.(]/;
@@ -25,7 +25,7 @@ function listTs(dir: string): string[] {
   } catch {
     return [];
   }
-  if (stat.isFile()) return dir.endsWith(".ts") ? [dir] : [];
+  if (stat.isFile()) return /\.tsx?$/.test(dir) ? [dir] : [];
   return readdirSync(dir).flatMap((name) => listTs(join(dir, name)));
 }
 
@@ -49,7 +49,7 @@ export function findViolations(source: string, allowedPrefixes: readonly string[
     if (spec.startsWith(".")) continue;
     if (NODE_BUILTINS.has(spec) || spec.startsWith("node:")) {
       problems.push(`imports Node built-in "${spec}"`);
-    } else if (!ALLOWED_PACKAGES.includes(spec) && !allowedPrefixes.some((p) => spec.startsWith(p))) {
+    } else if (!ALLOWED_PACKAGES.includes(spec) && !allowedPrefixes.some((p) => spec === p || spec.startsWith(p.endsWith("/") ? p : `${p}/`))) {
       problems.push(`imports "${spec}", which is not on the core allowlist`);
     }
   }
@@ -90,9 +90,18 @@ describe("core boundary", () => {
     expect(violations).toEqual([]);
   });
 
-  test("studio allowlist admits CodeMirror only", () => {
+  test("the Anthropic SDKs are used only under src/cli", () => {
+    const files = [...listTs(join(ROOT, "src")), ...studioFiles()].filter((f) => !relative(ROOT, f).startsWith("src/cli/"));
+    const offenders = files.filter((f) => /["']@anthropic-ai\/(sdk|claude-agent-sdk)/.test(readFileSync(f, "utf8"))).map((f) => relative(ROOT, f));
+    expect(offenders).toEqual([]);
+  });
+
+  test("studio allowlist admits CodeMirror and React only", () => {
     expect(findViolations(`import { EditorView } from "@codemirror/view";`, STUDIO_PACKAGE_PREFIXES)).toEqual([]);
     expect(findViolations(`import { EditorView } from "@codemirror/view";`)).toHaveLength(1);
+    expect(findViolations(`import { useState } from "react";`, STUDIO_PACKAGE_PREFIXES)).toEqual([]);
+    expect(findViolations(`import { createRoot } from "react-dom/client";`, STUDIO_PACKAGE_PREFIXES)).toEqual([]);
     expect(findViolations(`import express from "express";`, STUDIO_PACKAGE_PREFIXES)).toHaveLength(1);
+    expect(findViolations(`import x from "react-evil";`, STUDIO_PACKAGE_PREFIXES)).toHaveLength(1);
   });
 });
