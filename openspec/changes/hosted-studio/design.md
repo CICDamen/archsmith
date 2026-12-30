@@ -93,7 +93,7 @@ The page gets a `manifest.webmanifest`:
 - theme and background colours from the page palette
 - PNG icons at 192 and 512, plus a maskable 512
 
-`index.html` links it, along with `apple-touch-icon` (180 px), `apple-mobile-web-app-title` and `theme-color`. The icons are drawn as one SVG in `studio/icons/`. `scripts/build-icons.mjs` renders the PNGs with `@resvg/resvg-js`, a dev dependency, and the PNGs are committed, so neither the build nor the image needs the renderer. The server's asset table serves them.
+`index.html` links it, along with `apple-touch-icon` (180 px), `apple-mobile-web-app-title` and `theme-color`. The icon is the chosen "spec braces" mark: two components joined by an amber flow between dark braces, on a light tile (`logo.svg` in this change is the reference). It is kept as one SVG in `studio/icons/` and also shown next to the name in the top bar. `scripts/build-icons.mjs` renders the PNGs with `@resvg/resvg-js`, a dev dependency, and the PNGs are committed, so neither the build nor the image needs the renderer. The server's asset table serves them.
 
 No service worker: the studio can't do anything offline, and current Safari and Chrome install a page with only the manifest.
 
