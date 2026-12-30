@@ -14,8 +14,8 @@
 
 ## 3. Chat endpoints
 
-- [ ] 3.1 Add `POST /api/chat` (event stream), `POST /api/chat/stop`, `GET /api/chat` and `DELETE /api/chat` to the studio server, with the Host check, the JSON content-type check and 409 for a second concurrent turn. Verify with server tests using the fake model: event order for a turn, 409 on overlap, stop ending the stream with `stopped`, history returned after a turn, empty after DELETE, and 403 with no model call for a foreign Host
-- [ ] 3.2 Make `archsmith studio` construct the default model, and verify with a CLI test that the studio starts and serves `GET /api/chat` with no credentials set, and that a chat turn without credentials returns an `auth` error naming `ant auth login` and `ANTHROPIC_API_KEY`
+- [x] 3.1 Add `POST /api/chat` (event stream), `POST /api/chat/stop`, `GET /api/chat` and `DELETE /api/chat` to the studio server, with the Host check, the JSON content-type check and 409 for a second concurrent turn. Verify with server tests using the fake model: event order for a turn, 409 on overlap, stop ending the stream with `stopped`, history returned after a turn, empty after DELETE, and 403 with no model call for a foreign Host
+- [x] 3.2 Make `archsmith studio` construct the default model, and verify with a CLI test that the studio starts and serves `GET /api/chat` with no credentials set, and that a chat turn without credentials returns an `auth` error naming `ant auth login` and `ANTHROPIC_API_KEY`
 
 ## 4. Page logic
 

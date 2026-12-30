@@ -3,6 +3,7 @@ import { readFileSync, watch, type FSWatcher } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { basename, dirname, join, resolve } from "node:path";
+import { ChatSession, SdkChatModel, type ChatEvent, type ChatModel } from "./chat.js";
 import { writeAtomic } from "./files.js";
 
 export interface StudioServerOptions {
@@ -16,6 +17,8 @@ export interface StudioServerOptions {
   assetsDir: string;
   /** How long a burst of file events must be quiet before the file is re-read. */
   settleMs?: number;
+  /** The model behind the chat. Defaults to Claude through the SDK. */
+  chatModel?: ChatModel;
 }
 
 export interface StudioServer {
@@ -62,6 +65,22 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
 function sendText(res: ServerResponse, status: number, text: string): void {
   res.writeHead(status, { "content-type": "text/plain; charset=utf-8" });
   res.end(text);
+}
+
+/** Reads a JSON request body, answering 415 or 400 itself and returning undefined when it can't. */
+async function readJson(req: IncomingMessage, res: ServerResponse): Promise<Record<string, unknown> | undefined> {
+  if (!(req.headers["content-type"] ?? "").startsWith("application/json")) {
+    sendText(res, 415, "expected application/json");
+    return undefined;
+  }
+  try {
+    const body: unknown = JSON.parse(await readBody(req));
+    if (body && typeof body === "object" && !Array.isArray(body)) return body as Record<string, unknown>;
+  } catch {
+    // Answered below.
+  }
+  sendText(res, 400, "invalid JSON body");
+  return undefined;
 }
 
 function readBody(req: IncomingMessage): Promise<string> {
@@ -114,19 +133,55 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
     };
   }
 
+  const chat = new ChatSession({
+    model: options.chatModel ?? new SdkChatModel(),
+    getCatalogs: () => catalogPaths.map((p, i) => ({ text: readOrNull(p) ?? "", name: options.catalogPaths[i]! })),
+    sourceName: options.specPath,
+  });
+
+  async function chatTurn(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const body = await readJson(req, res);
+    if (!body) return;
+    const { message, specText } = body;
+    if (typeof message !== "string" || message.trim() === "" || typeof specText !== "string") {
+      sendText(res, 400, "expected { message: non-empty string, specText: string }");
+      return;
+    }
+    if (chat.running) {
+      sendText(res, 409, "a chat turn is already running");
+      return;
+    }
+    res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
+    // A page that goes away mid-turn stops the turn rather than leaving it running unseen.
+    res.on("close", () => {
+      if (!res.writableEnded) chat.stop();
+    });
+    const emit = (event: ChatEvent) => {
+      if (!res.writableEnded) res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+    };
+    await chat.turn(message, specText, emit);
+    res.end();
+  }
+
+  async function chatStop(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    if (!(await readJson(req, res))) return;
+    chat.stop();
+    res.writeHead(204).end();
+  }
+
+  function chatReset(res: ServerResponse): void {
+    if (chat.running) {
+      sendText(res, 409, "stop the running chat turn first");
+      return;
+    }
+    chat.reset();
+    res.writeHead(204).end();
+  }
+
   async function saveSpec(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    if (!(req.headers["content-type"] ?? "").startsWith("application/json")) {
-      sendText(res, 415, "expected application/json");
-      return;
-    }
-    let body: unknown;
-    try {
-      body = JSON.parse(await readBody(req));
-    } catch {
-      sendText(res, 400, "invalid JSON body");
-      return;
-    }
-    const { text, baseVersion } = (body ?? {}) as { text?: unknown; baseVersion?: unknown };
+    const body = await readJson(req, res);
+    if (!body) return;
+    const { text, baseVersion } = body;
     if (typeof text !== "string" || typeof baseVersion !== "string") {
       sendText(res, 400, "expected { text: string, baseVersion: string }");
       return;
@@ -181,7 +236,15 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
       return;
     }
     if (path === "/api/events" && method === "GET") return events(req, res);
-    if (asset || ["/api/state", "/api/spec", "/api/events"].includes(path)) {
+    const fail = (e: unknown) => {
+      if (res.headersSent) res.end();
+      else sendText(res, 500, (e as Error).message);
+    };
+    if (path === "/api/chat" && method === "POST") return void chatTurn(req, res).catch(fail);
+    if (path === "/api/chat" && method === "GET") return sendJson(res, 200, { messages: chat.messages(), running: chat.running });
+    if (path === "/api/chat" && method === "DELETE") return chatReset(res);
+    if (path === "/api/chat/stop" && method === "POST") return void chatStop(req, res).catch(fail);
+    if (asset || ["/api/state", "/api/spec", "/api/events", "/api/chat", "/api/chat/stop"].includes(path)) {
       sendText(res, 405, "method not allowed");
       return;
     }
@@ -253,6 +316,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
       new Promise<void>((resolveClose) => {
         for (const w of watchers) w.close();
         for (const t of timers.values()) clearTimeout(t);
+        chat.stop();
         for (const client of clients) client.end();
         server.close(() => resolveClose());
         server.closeAllConnections();

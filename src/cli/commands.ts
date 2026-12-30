@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { loadCatalog } from "../catalog/catalog.js";
 import { formatDiagnostic, type Diagnostic } from "../diagnostics.js";
 import { renderSpec } from "../index.js";
+import { SdkChatModel, type ChatModel } from "./chat.js";
 import { readCatalogs, readText, writeAtomic } from "./files.js";
 import { startStudioServer, type StudioServer } from "./studio-server.js";
 
@@ -88,6 +89,8 @@ export interface StudioDeps {
   stopSignal?: Promise<void>;
   /** Called once the server listens, with its URL. */
   onListening?: (url: string) => void;
+  /** The model behind the chat; by default Claude, picked by ARCHSMITH_MODEL. */
+  chatModel?: ChatModel;
 }
 
 /** Opens a URL with the platform's opener; a failure only prints a note, since the URL is already shown. */
@@ -142,7 +145,13 @@ export async function runStudio(
 
   let server: StudioServer;
   try {
-    server = await startStudioServer({ specPath: specFile, catalogPaths: opts.catalog, port, assetsDir: STUDIO_ASSETS });
+    server = await startStudioServer({
+      specPath: specFile,
+      catalogPaths: opts.catalog,
+      port,
+      assetsDir: STUDIO_ASSETS,
+      chatModel: deps.chatModel ?? new SdkChatModel({ model: process.env.ARCHSMITH_MODEL || undefined }),
+    });
   } catch (e) {
     const err = e as NodeJS.ErrnoException;
     const message =

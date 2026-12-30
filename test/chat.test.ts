@@ -1,41 +1,10 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { BetaMessageParam } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import { describe, expect, test } from "vitest";
-import { ChatSession, ChatTurnError, SYSTEM_PROMPT, type ChatEvent, type ChatModel } from "../src/cli/chat.js";
+import { FakeModel } from "./fake-model.js";
+import { ChatSession, ChatTurnError, closeInterruptedTurn, SYSTEM_PROMPT, type ChatEvent, type ChatModel } from "../src/cli/chat.js";
 
 const SPEC = "title: T\nnodes:\n  api: { service: aws-lambda }\n";
-
-type Step = { text?: string; tool?: { name: string; input: unknown } } | { throw: unknown } | { waitForAbort: true };
-
-/** A scripted model: runs each step in order, calling the real tools like the SDK runner would. */
-class FakeModel implements ChatModel {
-  seen: BetaMessageParam[][] = [];
-  constructor(private readonly turns: Step[][]) {}
-
-  async runTurn({ history, tools, signal, onText, append }: Parameters<ChatModel["runTurn"]>[0]) {
-    this.seen.push([...history]);
-    const steps = this.turns.shift() ?? [];
-    let n = 0;
-    for (const step of steps) {
-      if ("throw" in step) throw step.throw;
-      if ("waitForAbort" in step) {
-        await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));
-        throw new Anthropic.APIUserAbortError();
-      }
-      if (step.text) onText(step.text);
-      if (step.tool) {
-        const id = `tool_${n++}`;
-        append({ role: "assistant", content: [{ type: "tool_use", id, name: step.tool.name, input: step.tool.input }] });
-        const tool = tools.find((t) => t.name === step.tool!.name)!;
-        const result = String(await tool.run(step.tool.input as never));
-        append({ role: "user", content: [{ type: "tool_result", tool_use_id: id, content: result }] });
-      } else {
-        append({ role: "assistant", content: [{ type: "text", text: step.text ?? "" }] });
-      }
-    }
-    return { stopReason: "end_turn" };
-  }
-}
 
 function session(model: ChatModel) {
   return new ChatSession({ model, getCatalogs: () => [], sourceName: "spec.arch.yaml" });
@@ -88,7 +57,7 @@ describe("chat session", () => {
   });
 
   test.each([
-    ["auth", new Error("Could not resolve authentication method. Expected either apiKey or authToken to be set.")],
+    ["auth", new Anthropic.CredentialsError("Could not resolve authentication method.")],
     ["rate_limit", new Anthropic.RateLimitError(429, {}, "slow down", new Headers())],
     ["network", new Anthropic.APIConnectionError({ message: "offline" })],
     ["refusal", new ChatTurnError("refusal", "declined")],
@@ -115,8 +84,8 @@ describe("chat session", () => {
     const events = await turn(s, "rewrite");
     expect(events.map((e) => e.type)).toEqual(["tool", "spec", "error"]);
     await turn(s, "continue");
-    // user, tool_use, tool_result, then the next user message.
-    expect(model.seen[1]!.map((m) => m.role)).toEqual(["user", "assistant", "user", "user"]);
+    // user, tool_use, tool_result, the note on how the turn ended, then the next user message.
+    expect(model.seen[1]!.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant", "user"]);
     expect(s.messages()[1]!.error?.kind).toBe("network");
   });
 
@@ -130,6 +99,27 @@ describe("chat session", () => {
     await running;
     expect(s.running).toBe(false);
     expect(events.at(-1)).toMatchObject({ type: "error", kind: "stopped" });
+  });
+
+  test("a stop during a tool call closes the call so the history stays valid", () => {
+    const pending: BetaMessageParam[] = [
+      { role: "user", content: "go" },
+      { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "read_spec", input: {} }] },
+    ];
+    closeInterruptedTurn(pending, "Half a", "Stopped.");
+    expect(pending.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant"]);
+    expect(JSON.stringify(pending[2])).toContain('"tool_use_id":"t1"');
+    expect(JSON.stringify(pending[3])).toContain("Half a");
+  });
+
+  test("a reset during a turn keeps the old turn out of the new conversation", async () => {
+    const model = new FakeModel([[{ text: "Thinking" }, { waitForAbort: true }], [{ text: "Fresh." }]]);
+    const s = session(model);
+    const running = s.turn("old", SPEC, () => {});
+    s.reset();
+    await running;
+    await turn(s, "new");
+    expect(model.seen[1]).toEqual([{ role: "user", content: "new" }]);
   });
 
   test("reset clears the conversation", async () => {

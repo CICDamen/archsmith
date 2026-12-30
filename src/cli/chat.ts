@@ -67,6 +67,7 @@ ${SPEC_FORMAT_DOC}`;
 function describeError(e: unknown): { kind: ChatErrorKind; message: string } {
   if (e instanceof ChatTurnError) return { kind: e.kind, message: e.message };
   if (e instanceof Anthropic.APIUserAbortError) return { kind: "stopped", message: "Stopped." };
+  if (e instanceof Anthropic.CredentialsError) return { kind: "auth", message: authHelp("No Claude credentials found.") };
   if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) {
     return { kind: "auth", message: authHelp("The Claude API rejected the credentials.") };
   }
@@ -78,8 +79,6 @@ function describeError(e: unknown): { kind: ChatErrorKind; message: string } {
   }
   if (e instanceof Anthropic.APIError) return { kind: "other", message: `The Claude API returned an error: ${e.message}` };
   const message = e instanceof Error ? e.message : String(e);
-  // The SDK raises a plain error before sending when it finds no credentials at all.
-  if (/authentication|api key|credentials/i.test(message)) return { kind: "auth", message: authHelp("No Claude credentials found.") };
   return { kind: "other", message };
 }
 
@@ -87,17 +86,42 @@ export function authHelp(reason: string): string {
   return `${reason} To use the chat, run \`ant auth login\` (or set ANTHROPIC_API_KEY) in the terminal, then restart \`archsmith studio\`.`;
 }
 
+function toolUseIds(message: BetaMessageParam | undefined): string[] {
+  if (!message || message.role !== "assistant" || typeof message.content === "string") return [];
+  return message.content.flatMap((b) => (b.type === "tool_use" ? [b.id] : []));
+}
+
+/**
+ * Ends an interrupted turn's messages with valid history: every tool call gets a
+ * result, and an assistant message records the partial reply and why it ended.
+ */
+export function closeInterruptedTurn(pending: BetaMessageParam[], partial: string, reason: string): void {
+  const last = pending.at(-1);
+  const open = toolUseIds(last);
+  if (last?.role === "assistant" && open.length === 0) return;
+  if (open.length > 0) {
+    pending.push({
+      role: "user",
+      content: open.map((id) => ({ type: "tool_result" as const, tool_use_id: id, content: "Not run: the turn ended.", is_error: true })),
+    });
+  }
+  const note = `${partial}${partial ? "\n\n" : ""}[The turn ended early: ${reason}]`;
+  pending.push({ role: "assistant", content: [{ type: "text", text: note }] });
+}
+
 /** The default model: Claude through the SDK's tool runner, streaming. */
 export class SdkChatModel implements ChatModel {
-  private readonly client: Anthropic;
+  private client: Anthropic | undefined;
   readonly model: string;
 
+  /** The client is made on the first turn, so the studio starts without credentials. */
   constructor(options: { client?: Anthropic; model?: string } = {}) {
-    this.client = options.client ?? new Anthropic();
+    this.client = options.client;
     this.model = options.model ?? DEFAULT_MODEL;
   }
 
   async runTurn({ history, tools, signal, onText, append }: Parameters<ChatModel["runTurn"]>[0]) {
+    this.client ??= new Anthropic();
     const runner = this.client.beta.messages.toolRunner(
       {
         model: this.model,
@@ -150,6 +174,8 @@ export class ChatSession {
   private history: BetaMessageParam[] = [];
   private display: DisplayMessage[] = [];
   private controller: AbortController | null = null;
+  // Bumped by reset, so a turn that ends after it never writes into the new conversation.
+  private generation = 0;
 
   constructor(private readonly options: ChatSessionOptions) {}
 
@@ -163,6 +189,7 @@ export class ChatSession {
 
   reset(): void {
     this.stop();
+    this.generation++;
     this.history = [];
     this.display = [];
   }
@@ -198,8 +225,10 @@ export class ChatSession {
 
     // The editor text goes with the message, so the model sees the user's latest edits.
     const pending: BetaMessageParam[] = [{ role: "user", content: message }];
+    const generation = this.generation;
+    let partial = "";
     const commit = () => {
-      this.history.push(...pending);
+      if (generation === this.generation) this.history.push(...pending);
       pending.length = 0;
     };
     try {
@@ -210,15 +239,20 @@ export class ChatSession {
         onText: (delta) => {
           if (controller.signal.aborted) return;
           reply.text += delta;
+          partial += delta;
           emit({ type: "text", text: delta });
         },
-        append: (m) => pending.push(m),
+        append: (m) => {
+          pending.push(m);
+          if (m.role === "assistant") partial = "";
+        },
       });
       commit();
       emit({ type: "done", stopReason });
     } catch (e) {
       const error = controller.signal.aborted ? { kind: "stopped" as const, message: "Stopped." } : describeError(e);
-      // Keep completed messages, so edits stay explained; a history ending in tool results stays valid.
+      // Keep completed messages, so edits stay explained, and close the turn so the history stays valid.
+      closeInterruptedTurn(pending, partial, error.message);
       commit();
       reply.error = error;
       emit({ type: "error", ...error });

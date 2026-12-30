@@ -29,8 +29,14 @@ interface Run {
   exit: Promise<number | null>;
 }
 
+/** The environment with every Claude credential removed, and an empty config dir. */
+function noCredentials(): NodeJS.ProcessEnv {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("ANTHROPIC_")));
+  return { ...env, ANTHROPIC_CONFIG_DIR: join(dir, "anthropic-config") };
+}
+
 function studio(args: string[]): Run {
-  child = spawn(process.execPath, [CLI, "studio", ...args], { cwd: dir });
+  child = spawn(process.execPath, [CLI, "studio", ...args], { cwd: dir, env: noCredentials() });
   const run: Run = { stdout: "", stderr: "", exit: Promise.resolve(null) };
   child.stdout!.on("data", (c) => (run.stdout += c));
   child.stderr!.on("data", (c) => (run.stderr += c));
@@ -48,6 +54,26 @@ async function waitForUrl(run: Run): Promise<string> {
 }
 
 describe("archsmith studio", () => {
+  test("starts without credentials, and a chat turn explains how to set them up", async () => {
+    writeFileSync(join(dir, "spec.arch.yaml"), SPEC);
+    const run = studio(["spec.arch.yaml", "--no-open", "--port", "0"]);
+    const url = await waitForUrl(run);
+    expect(await (await fetch(`${url}api/chat`)).json()).toEqual({ messages: [], running: false });
+    const res = await fetch(`${url}api/chat`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ message: "add a queue", specText: SPEC }),
+    });
+    const body = await res.text();
+    expect(body).toMatch(/^event: error$/m);
+    expect(body).toContain('"kind":"auth"');
+    expect(body).toContain("ant auth login");
+    expect(body).toContain("ANTHROPIC_API_KEY");
+    expect(body).not.toMatch(/^event: spec$/m);
+    child!.kill("SIGINT");
+    expect(await run.exit).toBe(0);
+  });
+
   test("prints its URL, serves the spec, and exits 0 on SIGINT", async () => {
     writeFileSync(join(dir, "spec.arch.yaml"), SPEC);
     const run = studio(["spec.arch.yaml", "--no-open", "--port", "0"]);
