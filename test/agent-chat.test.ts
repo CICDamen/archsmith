@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import { AgentSdkChatModel, mcpTools, subscriptionEnv, type QueryFn } from "../src/cli/agent-chat.js";
 import { ChatTurnError, SdkChatModel, type ChatModel } from "../src/cli/chat.js";
 import { createChatTools } from "../src/cli/chat-tools.js";
+import { CHAT_MODELS, type ChatModelInfo } from "../src/cli/chat-models.js";
 import { defaultChatModel } from "../src/cli/commands.js";
 
 const delta = (text: string) =>
@@ -19,8 +20,14 @@ function scripted(scripts: SDKMessage[][]) {
   return { calls, queryFn };
 }
 
-function turnArgs(message: string, onText: (t: string) => void = () => {}): Parameters<ChatModel["runTurn"]>[0] {
-  return { message, history: [], tools: [], signal: new AbortController().signal, onText, append: () => {} };
+const modelInfo = (id: string): ChatModelInfo => CHAT_MODELS.find((m) => m.id === id)!;
+
+function turnArgs(
+  message: string,
+  onText: (t: string) => void = () => {},
+  model: ChatModelInfo = modelInfo("claude-opus-5-6"),
+): Parameters<ChatModel["runTurn"]>[0] {
+  return { message, model, history: [], tools: [], signal: new AbortController().signal, onText, append: () => {} };
 }
 
 describe("AgentSdkChatModel", () => {
@@ -48,6 +55,16 @@ describe("AgentSdkChatModel", () => {
     expect(calls[1]!.options.resume).toBe("s1");
   });
 
+  test("each query gets the turn's model and effort, resumed sessions included", async () => {
+    const ok = [result({ subtype: "success", is_error: false, result: "ok" })];
+    const { calls, queryFn } = scripted([ok, ok]);
+    const model = new AgentSdkChatModel({ queryFn, env: {} });
+    await model.runTurn(turnArgs("one"));
+    await model.runTurn(turnArgs("two", () => {}, modelInfo("claude-fable-5-2")));
+    expect(calls[0]!.options).toMatchObject({ model: "claude-opus-5-6", effort: "medium" });
+    expect(calls[1]!.options).toMatchObject({ model: "claude-fable-5-2", effort: "high", resume: "s1" });
+  });
+
   test("reset starts a new Claude Code session", async () => {
     const ok = [result({ subtype: "success", is_error: false, result: "ok" })];
     const { calls, queryFn } = scripted([ok, ok]);
@@ -69,6 +86,16 @@ describe("AgentSdkChatModel", () => {
     expect(auth).toBeInstanceOf(ChatTurnError);
     expect(auth).toMatchObject({ kind: "auth" });
     expect((auth as Error).message).toContain("claude setup-token");
+  });
+
+  test("a model Claude Code can't use is reported by name", async () => {
+    const { queryFn } = scripted([
+      [result({ subtype: "success", is_error: true, result: "There's an issue with the selected model (claude-fable-5-2). It may not exist or you may not have access to it." })],
+    ]);
+    const model = new AgentSdkChatModel({ queryFn, env: {} });
+    const err = await model.runTurn(turnArgs("a", () => {}, modelInfo("claude-fable-5-2"))).catch((e: unknown) => e);
+    expect(err).toMatchObject({ kind: "model_unavailable" });
+    expect((err as Error).message).toMatch(/^Claude Fable 5\.2 isn't available/);
   });
 
   test("a thrown sign-in failure from Claude Code is an auth error", async () => {
@@ -94,7 +121,6 @@ describe("chat backend choice", () => {
   test("uses Claude Code with a subscription token, otherwise the Claude API", () => {
     expect(defaultChatModel({ CLAUDE_CODE_OAUTH_TOKEN: "t" })).toBeInstanceOf(AgentSdkChatModel);
     expect(defaultChatModel({})).toBeInstanceOf(SdkChatModel);
-    expect((defaultChatModel({ ARCHSMITH_MODEL: "claude-opus-5-5", CLAUDE_CODE_OAUTH_TOKEN: "t" }) as AgentSdkChatModel).model).toBe("claude-opus-5-5");
   });
 
   test("the Claude Code environment drops API credentials that would outrank the token", () => {

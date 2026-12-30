@@ -7,10 +7,13 @@ export type Step = { text?: string; tool?: { name: string; input: unknown } } | 
 /** A scripted model: runs each step in order, calling the real tools like the SDK runner would. */
 export class FakeModel implements ChatModel {
   seen: BetaMessageParam[][] = [];
+  /** The model id of every turn, in order. */
+  models: string[] = [];
   constructor(private readonly turns: Step[][]) {}
 
-  async runTurn({ history, tools, signal, onText, append }: Parameters<ChatModel["runTurn"]>[0]) {
+  async runTurn({ model, history, tools, signal, onText, append }: Parameters<ChatModel["runTurn"]>[0]) {
     this.seen.push([...history]);
+    this.models.push(model.id);
     const steps = this.turns.shift() ?? [];
     let n = 0;
     for (const step of steps) {

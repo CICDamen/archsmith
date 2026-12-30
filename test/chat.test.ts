@@ -143,4 +143,68 @@ describe("chat session", () => {
     expect(SYSTEM_PROMPT).toContain("# Diagram spec format");
     expect(SYSTEM_PROMPT).toContain("read_spec");
   });
+
+  test("a model chosen between turns runs the next turn and keeps the history", async () => {
+    const model = new FakeModel([[{ text: "Added a cache." }], [{ text: "Moved it." }]]);
+    const s = session(model);
+    expect(s.currentModel).toBe("claude-opus-5-6");
+    await turn(s, "add a cache");
+    s.setModel("claude-haiku-5-5");
+    await turn(s, "move the node you just added");
+    expect(model.models).toEqual(["claude-opus-5-6", "claude-haiku-5-5"]);
+    expect(model.seen[1]!.slice(0, model.seen[0]!.length)).toEqual(model.seen[0]);
+    expect(s.messages().filter((m) => m.role === "assistant").map((m) => m.model)).toEqual(["claude-opus-5-6", "claude-haiku-5-5"]);
+  });
+
+  test("the model can't change during a turn, and an unknown model is refused", async () => {
+    const s = session(new FakeModel([[{ waitForAbort: true }]]));
+    const running = s.turn("go", SPEC, () => {});
+    expect(() => s.setModel("claude-haiku-5-5")).toThrow(/already running/);
+    s.stop();
+    await running;
+    expect(() => s.setModel("gpt-4")).toThrow(/unknown model/);
+    expect(s.currentModel).toBe("claude-opus-5-6");
+  });
+
+  test("new chat keeps the chosen model, and the session starts on the given one", async () => {
+    const s = new ChatSession({ model: new FakeModel([]), initial: "claude-fable-5-2", getCatalogs: () => [], sourceName: "x" });
+    expect(s.currentModel).toBe("claude-fable-5-2");
+    s.setModel("claude-sonnet-5-6");
+    s.reset();
+    expect(s.currentModel).toBe("claude-sonnet-5-6");
+  });
+
+  test("a model the account can't use is reported by name, and the spec is untouched", async () => {
+    const notFound = Anthropic.APIError.generate(
+      404,
+      { type: "error", error: { type: "not_found_error", message: "model: claude-fable-5-2" } },
+      undefined,
+      new Headers(),
+    );
+    const retention = Anthropic.APIError.generate(
+      400,
+      { type: "error", error: { type: "invalid_request_error", message: "This model requires 30-day data retention." } },
+      undefined,
+      new Headers(),
+    );
+    const s = session(new FakeModel([[{ throw: notFound }], [{ throw: retention }]]));
+    s.setModel("claude-fable-5-2");
+    const first = await turn(s, "restructure it");
+    expect(first.some((e) => e.type === "spec")).toBe(false);
+    expect(first.at(-1)).toMatchObject({ type: "error", kind: "model_unavailable" });
+    expect((first.at(-1) as { message: string }).message).toMatch(/^Claude Fable 5\.2 isn't available for this account .*Pick another model/);
+    s.setModel("claude-opus-5-6");
+    expect((await turn(s, "again")).at(-1)).toMatchObject({ type: "error", kind: "model_unavailable" });
+  });
+
+  test("other bad requests stay generic API errors", async () => {
+    const bad = Anthropic.APIError.generate(
+      400,
+      { type: "error", error: { type: "invalid_request_error", message: "messages: text content blocks must be non-empty" } },
+      undefined,
+      new Headers(),
+    );
+    const events = await turn(session(new FakeModel([[{ throw: bad }]])), "x");
+    expect(events.at(-1)).toMatchObject({ type: "error", kind: "other" });
+  });
 });

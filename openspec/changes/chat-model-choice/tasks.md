@@ -2,15 +2,15 @@
 
 ## 1. Model list and per-model settings
 
-- [ ] 1.1 Add `src/cli/chat-models.ts` with the four models, their notes, effort and fallback settings, and the custom entry for an `ARCHSMITH_MODEL` outside the list, and verify with `test/chat-models.test.ts` (default, listed env value, custom env value)
-- [ ] 1.2 Pass the model to `ChatModel.runTurn`. In `SdkChatModel`, set effort per model and leave out `fallbacks` and the beta header for Haiku 5.5. Verify with tests asserting the request body for Opus, Haiku and Fable.
-- [ ] 1.3 Pass the model to every `query()` in `AgentSdkChatModel`, including resumed sessions, and verify with `test/agent-chat.test.ts` using the scripted query function
+- [x] 1.1 Add `src/cli/chat-models.ts` with the four models, their notes, effort and fallback settings, and the custom entry for an `ARCHSMITH_MODEL` outside the list, and verify with `test/chat-models.test.ts` (default, listed env value, custom env value)
+- [x] 1.2 Pass the model to `ChatModel.runTurn`. In `SdkChatModel`, set effort per model and leave out `fallbacks` and the beta header for Haiku 5.5. Verify with tests asserting the request body for Opus, Haiku and Fable.
+- [x] 1.3 Pass the model to every `query()` in `AgentSdkChatModel`, including resumed sessions, and verify with `test/agent-chat.test.ts` using the scripted query function
 
 ## 2. Session and server
 
-- [ ] 2.1 Add `currentModel` and `setModel` to `ChatSession` (refused while a turn runs, kept by reset), and record the model on each assistant display message. Verify with `test/chat.test.ts` cases for switch, refuse-while-running, new chat keeps the model, and the history passed unchanged across a switch.
-- [ ] 2.2 Accept `model` on `POST /api/chat` (400 for an unknown id, no model call), and return `models`, `currentModel` and per-reply models from `GET /api/chat`. Verify with `test/studio-server.test.ts`.
-- [ ] 2.3 Add the `model_unavailable` error kind for model 404s, model-related 400s and Claude Code model errors, and verify with tests that a scripted rejection shows the model's name and leaves the spec unchanged
+- [x] 2.1 Add `currentModel` and `setModel` to `ChatSession` (refused while a turn runs, kept by reset), and record the model on each assistant display message. Verify with `test/chat.test.ts` cases for switch, refuse-while-running, new chat keeps the model, and the history passed unchanged across a switch.
+- [x] 2.2 Accept `model` on `POST /api/chat` (400 for an unknown id, no model call), and return `models`, `currentModel` and per-reply models from `GET /api/chat`. Verify with `test/studio-server.test.ts`.
+- [x] 2.3 Add the `model_unavailable` error kind for model 404s, model-related 400s and Claude Code model errors, and verify with tests that a scripted rejection shows the model's name and leaves the spec unchanged
 
 ## 3. Page
 
