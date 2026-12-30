@@ -101,6 +101,16 @@ describe("chat session", () => {
     expect(events.at(-1)).toMatchObject({ type: "error", kind: "stopped" });
   });
 
+  test("stop reports a stopped turn when the model ends it with a normal result", async () => {
+    const s = session(new FakeModel([[{ text: "Checking the catalog" }, { returnOnAbort: true }]]));
+    const events: ChatEvent[] = [];
+    const running = s.turn("go", SPEC, (e) => events.push(e));
+    s.stop();
+    await running;
+    expect(events.at(-1)).toMatchObject({ type: "error", kind: "stopped" });
+    expect(s.messages()[1]!.error?.kind).toBe("stopped");
+  });
+
   test("a stop during a tool call closes the call so the history stays valid", () => {
     const pending: BetaMessageParam[] = [
       { role: "user", content: "go" },

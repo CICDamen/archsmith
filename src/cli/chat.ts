@@ -263,6 +263,8 @@ export class ChatSession {
           if (m.role === "assistant") partial = "";
         },
       });
+      // Some backends, such as Claude Code, end an aborted turn with a normal result instead of throwing.
+      if (controller.signal.aborted) throw new ChatTurnError("stopped", "Stopped.");
       commit();
       emit({ type: "done", stopReason });
     } catch (e) {

@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { BetaMessageParam } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import type { ChatModel } from "../src/cli/chat.js";
 
-export type Step = { text?: string; tool?: { name: string; input: unknown } } | { throw: unknown } | { waitForAbort: true };
+export type Step = { text?: string; tool?: { name: string; input: unknown } } | { throw: unknown } | { waitForAbort: true } | { returnOnAbort: true };
 
 /** A scripted model: runs each step in order, calling the real tools like the SDK runner would. */
 export class FakeModel implements ChatModel {
@@ -18,6 +18,10 @@ export class FakeModel implements ChatModel {
       if ("waitForAbort" in step) {
         await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));
         throw new Anthropic.APIUserAbortError();
+      }
+      if ("returnOnAbort" in step) {
+        await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));
+        return { stopReason: "end_turn" };
       }
       if (step.text) onText(step.text);
       if (step.tool) {
