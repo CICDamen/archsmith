@@ -41,7 +41,7 @@
 
 ## 5. Image and workflows
 
-- [ ] 5.1 Add the multi-stage `Dockerfile` and `.dockerignore` (design §9). Verify by building the image locally and running it with `--read-only --tmpfs /tmp --user 1000:1000`, a mounted temporary workspace, `ARCHSMITH_ALLOWED_HOSTS=localhost` and the subscription token from the token file. Then:
+- [x] 5.1 Add the multi-stage `Dockerfile` and `.dockerignore` (design §9). Verify by building the image locally and running it with `--read-only --tmpfs /tmp --user 1000:1000`, a mounted temporary workspace, `ARCHSMITH_ALLOWED_HOSTS=localhost` and the subscription token from the token file. Then:
   - `/healthz` answers
   - the page lists the workspace
   - creating a diagram writes the file to the mount

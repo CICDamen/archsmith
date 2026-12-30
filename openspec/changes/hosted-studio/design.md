@@ -100,7 +100,7 @@ No service worker: the studio can't do anything offline, and current Safari and 
 ### 9. Container image
 A multi-stage `Dockerfile`:
 - **Build stage:** `oven/bun`, pinned by digest. Runs `bun install --frozen-lockfile` and `bun run build`.
-- **Dependencies stage:** `bun install --production --frozen-lockfile`, keeping optional dependencies, because the Agent SDK's Claude Code binary is one.
+- **Dependencies stage:** `bun install --production --frozen-lockfile`, keeping optional dependencies, because the Agent SDK's Claude Code binary is one. bun installs the musl build of that binary next to the glibc one; the stage removes the musl build, which the glibc runtime never loads (about 330 MB).
 - **Runtime stage:** `node:22-trixie-slim`, pinned by digest. Copies `package.json`, `dist/` and the production `node_modules`, owned by 1000:1000, and sets `ENV HOME=/tmp NODE_ENV=production` and `USER 1000:1000`.
   - Entry point: `node dist/cli/main.js studio /workspace --host 0.0.0.0 --no-open`.
   - The host name comes from `ARCHSMITH_ALLOWED_HOSTS`, read by the command as a comma-separated addition to `--allowed-host`, so the manifest sets it with an env var instead of overriding the command.
