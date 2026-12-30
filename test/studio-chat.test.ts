@@ -156,4 +156,23 @@ describe("studio chat endpoints", () => {
     expect(models.map((m) => m.id)).toContain("claude-opus-5-5");
     expect(models).toHaveLength(5);
   });
+
+  test("PUT /api/chat/model saves the choice for the next turns, and is refused mid-turn", async () => {
+    const model = await start([[{ text: "Working" }, { waitForAbort: true }], [{ text: "Hi." }]]);
+    const put = (m: string) => raw("/api/chat/model", { method: "PUT", body: JSON.stringify({ model: m }), ...json });
+    expect((await put("claude-fable-5-2")).status).toBe(204);
+    expect((await history()).currentModel).toBe("claude-fable-5-2");
+    expect((await put("gpt-4")).status).toBe(400);
+    expect((await raw("/api/chat/model", { method: "PUT", body: "model=x", type: "text/plain" })).status).toBe(415);
+
+    let firstChunk!: () => void;
+    const started = new Promise<void>((r) => (firstChunk = r));
+    const first = send("one", SPEC, () => firstChunk());
+    await started;
+    expect((await put("claude-haiku-5-5")).status).toBe(409);
+    await raw("/api/chat/stop", { method: "POST", body: "{}", ...json });
+    await first;
+    await send("two");
+    expect(model.models).toEqual(["claude-fable-5-2", "claude-fable-5-2"]);
+  });
 });

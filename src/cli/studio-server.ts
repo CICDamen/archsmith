@@ -172,6 +172,22 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
     res.end();
   }
 
+  async function chatSetModel(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const body = await readJson(req, res);
+    if (!body) return;
+    const { model } = body;
+    if (typeof model !== "string" || !chat.models.some((m) => m.id === model)) {
+      sendText(res, 400, `unknown model; expected one of ${chat.models.map((m) => m.id).join(", ")}`);
+      return;
+    }
+    if (chat.running) {
+      sendText(res, 409, "the model can't change while a chat turn runs");
+      return;
+    }
+    chat.setModel(model);
+    res.writeHead(204).end();
+  }
+
   function chatState() {
     return {
       messages: chat.messages(),
@@ -262,7 +278,8 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
     if (path === "/api/chat" && method === "GET") return sendJson(res, 200, chatState());
     if (path === "/api/chat" && method === "DELETE") return chatReset(res);
     if (path === "/api/chat/stop" && method === "POST") return void chatStop(req, res).catch(fail);
-    if (asset || ["/api/state", "/api/spec", "/api/events", "/api/chat", "/api/chat/stop"].includes(path)) {
+    if (path === "/api/chat/model" && method === "PUT") return void chatSetModel(req, res).catch(fail);
+    if (asset || ["/api/state", "/api/spec", "/api/events", "/api/chat", "/api/chat/stop", "/api/chat/model"].includes(path)) {
       sendText(res, 405, "method not allowed");
       return;
     }

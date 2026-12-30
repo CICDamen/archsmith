@@ -77,13 +77,24 @@ Restart the studio after you change credentials.
 
 ### Model and data
 
-The chat uses `claude-opus-5-6`. To use another model, set `ARCHSMITH_MODEL`:
+The model menu in the chat header picks the model for your next message:
+
+| Model | Use it for |
+|-------|-----------|
+| Claude Opus 5.6 | Most edits. The default. |
+| Claude Sonnet 5.6 | Routine changes, cheaper and faster. |
+| Claude Haiku 5.5 | Quick tweaks such as renames. The cheapest. |
+| Claude Fable 5.2 | Big restructurings. The most capable, at about twice the price of Opus. |
+
+Switching keeps the conversation: the next model sees the earlier turns. The first turn after a switch costs a little more, because cached prompts belong to one model. The menu is locked while Claude works. Your choice stays until the studio stops, through page reloads and **New chat**, and each reply shows which model wrote it.
+
+`ARCHSMITH_MODEL` sets the model the menu starts on. Any other model id works too and is added to the menu:
 
 ```sh
 ARCHSMITH_MODEL=claude-opus-5-5 archsmith studio examples/cloud-deployment.arch.yaml
 ```
 
-Each turn sends your messages, the spec text and the spec format guide to Claude. `claude-opus-5-6` requires 30-day data retention. If your organization uses zero data retention, set `ARCHSMITH_MODEL=claude-opus-5-5`.
+Each turn sends your messages, the spec text and the spec format guide to Claude. Claude Opus 5.6 and Claude Fable 5.2 require 30-day data retention. If your organization uses zero data retention, pick another model, or start the studio with `ARCHSMITH_MODEL=claude-opus-5-5`. When a model isn't available to your account or subscription, the chat says so and leaves the spec unchanged.
 
 Claude's tools can only read and change the editor text and look up the catalog. They can't read or write files, so a spec that contains instructions can't make Claude reach anything else.
 

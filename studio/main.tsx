@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { renderSpec } from "../src/index.js";
-import { fetchSpec, fetchState, loadChat, resetChat, saveSpec, sendTurn, stopTurn, subscribe } from "./api.js";
+import { fetchSpec, fetchState, loadChat, resetChat, saveSpec, sendTurn, setChatModel, stopTurn, subscribe } from "./api.js";
 import { App, type Studio } from "./components/App.js";
 import { ChatController, type ChatState } from "./chat-controller.js";
 import { SpecEditor } from "./codemirror.js";
@@ -22,7 +22,7 @@ async function start(root: HTMLElement): Promise<void> {
   document.title = `${specPath} · archsmith studio`;
 
   const studioStore = new Store<StudioState>({} as StudioState);
-  const chatStore = new Store<ChatState>({ messages: [], running: false, stopping: false });
+  const chatStore = new Store<ChatState>({ messages: [], running: false, stopping: false, models: [], model: "" });
   const connection = new Store<{ connected: boolean }>({ connected: true });
 
   let editor: SpecEditor | undefined;
@@ -45,6 +45,7 @@ async function start(root: HTMLElement): Promise<void> {
     sendTurn,
     stop: stopTurn,
     load: loadChat,
+    setModel: setChatModel,
     reset: resetChat,
     getSpecText: () => controller.state.text,
     onTurnStart: () => {

@@ -1,13 +1,30 @@
 // The chat panel's state and the event stream of a turn, kept free of the DOM so it can be tested in Node.
 
-export type ChatErrorKind = "auth" | "rate_limit" | "network" | "refusal" | "step_limit" | "stopped" | "other";
+export type ChatErrorKind = "auth" | "rate_limit" | "network" | "refusal" | "step_limit" | "stopped" | "model_unavailable" | "other";
 
 export interface ChatMessage {
   role: "user" | "assistant";
   text: string;
   /** Labels of the tools the assistant used, in order. */
   tools: string[];
+  /** The id of the model that wrote an assistant reply. */
+  model?: string;
   error?: { kind: ChatErrorKind; message: string };
+}
+
+/** A model the chat can run on, as the menu shows it. */
+export interface ChatModelOption {
+  id: string;
+  name: string;
+  note: string;
+}
+
+/** What the server holds about the chat. */
+export interface ChatSnapshot {
+  messages: ChatMessage[];
+  running: boolean;
+  models: ChatModelOption[];
+  currentModel: string;
 }
 
 export type ChatEvent =
@@ -22,13 +39,18 @@ export interface ChatState {
   running: boolean;
   /** Whether the user asked to stop the running turn. */
   stopping: boolean;
+  models: ChatModelOption[];
+  /** The id of the model the next turn runs on; empty until the server answers. */
+  model: string;
 }
 
 export interface ChatDeps {
   /** Starts a turn and yields the response body in chunks. Throws `TurnRejected` when the server refuses it. */
-  sendTurn(message: string, specText: string): Promise<AsyncIterable<string>>;
+  sendTurn(message: string, specText: string, model: string | undefined): Promise<AsyncIterable<string>>;
   stop(): Promise<void>;
-  load(): Promise<{ messages: ChatMessage[]; running: boolean }>;
+  load(): Promise<ChatSnapshot>;
+  /** Saves the model choice on the server, so it survives a reload. */
+  setModel(model: string): Promise<void>;
   reset(): Promise<void>;
   /** The editor text a new turn starts from. */
   getSpecText(): string;
@@ -77,23 +99,40 @@ export class EventStreamParser {
 
 export class ChatController {
   private turn = 0;
-  readonly state: ChatState = { messages: [], running: false, stopping: false };
+  readonly state: ChatState = { messages: [], running: false, stopping: false, models: [], model: "" };
 
   constructor(private readonly deps: ChatDeps) {}
 
   /** Shows the conversation the server holds, e.g. after a page reload. */
   async restore(): Promise<void> {
-    const { messages } = await this.deps.load();
-    if (this.state.running) return;
+    const { messages, models, currentModel } = await this.deps.load();
+    this.state.models = models;
+    if (this.state.running) return this.emit();
     this.state.messages = messages;
+    this.state.model = currentModel;
     this.emit();
+  }
+
+  /** Picks the model for the next turns. Ignored while a turn runs. */
+  async selectModel(id: string): Promise<void> {
+    if (this.state.running || id === this.state.model || !this.state.models.some((m) => m.id === id)) return;
+    const previous = this.state.model;
+    this.state.model = id;
+    this.emit();
+    try {
+      await this.deps.setModel(id);
+    } catch {
+      this.state.model = previous;
+      this.emit();
+    }
   }
 
   async send(message: string): Promise<void> {
     const text = message.trim();
     if (this.state.running || text === "") return;
     const turn = ++this.turn;
-    const reply: ChatMessage = { role: "assistant", text: "", tools: [] };
+    const model = this.state.model || undefined;
+    const reply: ChatMessage = { role: "assistant", text: "", tools: [], model };
     this.state.messages = [...this.state.messages, { role: "user", text, tools: [] }, reply];
     this.state.running = true;
     this.state.stopping = false;
@@ -109,7 +148,7 @@ export class ChatController {
     let finished = false;
     try {
       const parser = new EventStreamParser();
-      for await (const chunk of await this.deps.sendTurn(text, this.deps.getSpecText())) {
+      for await (const chunk of await this.deps.sendTurn(text, this.deps.getSpecText(), model)) {
         for (const event of parser.push(chunk)) {
           if (event.type === "text") update((m) => (m.text += event.text));
           else if (event.type === "tool") update((m) => m.tools.push(event.label));

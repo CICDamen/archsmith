@@ -1,5 +1,5 @@
 // The studio server's HTTP API, as the page uses it.
-import { TurnRejected, type ChatMessage } from "./chat-controller.js";
+import { TurnRejected, type ChatSnapshot } from "./chat-controller.js";
 import type { DiskSpec, SaveResult } from "./controller.js";
 
 export interface ServerState {
@@ -48,8 +48,8 @@ export function subscribe(handlers: ServerEvents): () => void {
 
 const JSON_HEADERS = { "content-type": "application/json" };
 
-export async function sendTurn(message: string, specText: string): Promise<AsyncIterable<string>> {
-  const res = await fetch("/api/chat", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ message, specText }) });
+export async function sendTurn(message: string, specText: string, model: string | undefined): Promise<AsyncIterable<string>> {
+  const res = await fetch("/api/chat", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ message, specText, model }) });
   if (!res.ok || !res.body) {
     const text = await res.text();
     throw new TurnRejected(res.status, res.status === 409 ? "Claude is already working on a turn, maybe in another tab." : text || `the server answered ${res.status}`);
@@ -75,10 +75,15 @@ export async function stopTurn(): Promise<void> {
   await fetch("/api/chat/stop", { method: "POST", headers: JSON_HEADERS, body: "{}" });
 }
 
-export async function loadChat(): Promise<{ messages: ChatMessage[]; running: boolean }> {
+export async function loadChat(): Promise<ChatSnapshot> {
   const res = await fetch("/api/chat", { cache: "no-store" });
   if (!res.ok) throw new Error(`the server answered ${res.status}`);
-  return (await res.json()) as { messages: ChatMessage[]; running: boolean };
+  return (await res.json()) as ChatSnapshot;
+}
+
+export async function setChatModel(model: string): Promise<void> {
+  const res = await fetch("/api/chat/model", { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify({ model }) });
+  if (!res.ok) throw new Error((await res.text()) || `the server answered ${res.status}`);
 }
 
 export async function resetChat(): Promise<void> {
