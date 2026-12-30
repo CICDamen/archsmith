@@ -39,6 +39,15 @@ archsmith studio diagrams/
 
 Every `*.arch.yaml` file directly in the directory is a diagram. Other files, dotfiles and subdirectories are left alone. The page opens the most recently changed diagram, and its address names the open one (`/?d=checkout.arch.yaml`), so a reload or a bookmark opens the same diagram. Each diagram has its own chat. Ratings and lessons are kept in `diagrams/.archsmith/`, shared by every diagram.
 
+### Install it as an app
+
+The studio page can be installed as an app with its own window and Dock icon. With the studio open in the browser:
+
+- **Safari on macOS:** File > Add to Dock, then click Add.
+- **Chrome or Edge:** the install icon at the right of the address bar, or the menu's Cast, save and share > Install page as app.
+
+The app opens the studio at the address it was installed from, so install it from the address you will keep using: the hosted address, or `http://127.0.0.1:4321/` for a studio you start on that port. The studio has to be running for the app to open it.
+
 ## The page
 
 - **Top bar:** the spec's file name, which opens the diagram menu in a workspace, **Unsaved** when the editor holds changes that aren't on disk, the problem count, thumbs up and down to rate the diagram, **Feedback** to open the feedback panel, **Spec** to open the editor, and **Save**.

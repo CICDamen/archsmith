@@ -3,7 +3,7 @@
 // into dist/studio/ next to the built CLI, and builds its stylesheet with the
 // Tailwind CLI (see the web-app design.md 9).
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
@@ -34,3 +34,5 @@ const tailwind = spawnSync(
 if (tailwind.status !== 0) process.exit(tailwind.status ?? 1);
 
 copyFileSync(join(root, "studio/index.html"), join(out, "index.html"));
+copyFileSync(join(root, "studio/manifest.webmanifest"), join(out, "manifest.webmanifest"));
+cpSync(join(root, "studio/icons"), join(out, "icons"), { recursive: true });

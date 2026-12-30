@@ -79,6 +79,14 @@ const ASSETS: Record<string, { file: string; type: string }> = {
   "/index.html": { file: "index.html", type: "text/html; charset=utf-8" },
   "/studio.js": { file: "studio.js", type: "text/javascript; charset=utf-8" },
   "/studio.css": { file: "studio.css", type: "text/css; charset=utf-8" },
+  "/manifest.webmanifest": { file: "manifest.webmanifest", type: "application/manifest+json" },
+  "/icons/logo.svg": { file: "icons/logo.svg", type: "image/svg+xml" },
+  "/icons/favicon.svg": { file: "icons/favicon.svg", type: "image/svg+xml" },
+  "/icons/favicon-32.png": { file: "icons/favicon-32.png", type: "image/png" },
+  "/icons/apple-touch-icon.png": { file: "icons/apple-touch-icon.png", type: "image/png" },
+  "/icons/icon-192.png": { file: "icons/icon-192.png", type: "image/png" },
+  "/icons/icon-512.png": { file: "icons/icon-512.png", type: "image/png" },
+  "/icons/icon-maskable-512.png": { file: "icons/icon-maskable-512.png", type: "image/png" },
 };
 
 /** A file's version: the SHA-256 of its content, or `missing` when it doesn't exist. */

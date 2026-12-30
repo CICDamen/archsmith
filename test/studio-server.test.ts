@@ -154,6 +154,23 @@ describe("static routes", () => {
     expect((await raw("/studio.js")).status).toBe(200);
   });
 
+  test("serves the manifest and every icon the manifest and page name, byte for byte", async () => {
+    await start();
+    const res = await fetch(`${server!.url}manifest.webmanifest`);
+    expect(res.headers.get("content-type")).toBe("application/manifest+json");
+    const manifest = (await res.json()) as { name: string; display: string; start_url: string; icons: { src: string; sizes: string; purpose: string }[] };
+    expect(manifest).toMatchObject({ name: "archsmith", display: "standalone", start_url: "/" });
+    expect(manifest.icons.map((i) => i.purpose).sort()).toEqual(["any", "any", "maskable"]);
+    const page = readFileSync(join(ASSETS, "index.html"), "utf8");
+    const linked = [...page.matchAll(/href="(\/icons\/[^"]+)"/g)].map((m) => m[1]!);
+    expect(linked).toContain("/icons/apple-touch-icon.png");
+    for (const src of [...manifest.icons.map((i) => i.src), ...linked, "/icons/logo.svg"]) {
+      const icon = await fetch(`${server!.url}${src.slice(1)}`);
+      expect(icon.status, src).toBe(200);
+      expect(Buffer.from(await icon.arrayBuffer()).equals(readFileSync(join(ASSETS, src)))).toBe(true);
+    }
+  });
+
   test("everything else is 404", async () => {
     writeFileSync(join(dir, "spec.arch.yaml"), SPEC);
     await start();

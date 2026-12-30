@@ -5,7 +5,10 @@ export function EmptyWorkspace({ onCreate }: { onCreate(name: string): Promise<s
   return (
     <div className="flex h-full flex-col">
       <header className="flex h-12 shrink-0 items-center gap-3 bg-white px-4">
-        <span className="text-[15px] font-semibold tracking-tight">archsmith</span>
+        <span className="flex items-center gap-2 text-[15px] font-semibold tracking-tight">
+          <img src="/icons/logo.svg" alt="" className="size-6" />
+          archsmith
+        </span>
       </header>
       <main className="flex flex-1 items-center justify-center bg-paper p-4">
         <section className="w-[min(24rem,100%)] rounded-lg border border-rule bg-white p-5 shadow-sm">
