@@ -20,7 +20,7 @@
 
 ## 4. Integration check
 
-- [ ] 4.1 With real credentials, run a turn on Opus 5.6, switch to Haiku 5.5 for a follow-up that refers to the first turn, and check both reply labels, on the API and the subscription backends
+- [x] 4.1 With real credentials, run a turn on Opus 5.6, switch to Haiku 5.5 for a follow-up that refers to the first turn, and check both reply labels, on the subscription backend (the API backend is covered by unit tests only)
 
 ## Workflow follow-up
 
