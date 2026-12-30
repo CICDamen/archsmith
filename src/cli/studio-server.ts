@@ -10,7 +10,7 @@ import { chatModelList } from "./chat-models.js";
 import { diagramKey, snapshotOf } from "./feedback.js";
 import { FEEDBACK_ID, FEEDBACK_TAGS, FeedbackStore, type FeedbackTag, type NewFeedback } from "./feedback-store.js";
 import { catalogIcons, iconReaderFor, writeAtomic } from "./files.js";
-import { Workspace, type DiagramEntry } from "./workspace.js";
+import { diagramFileName, Workspace, type DiagramEntry } from "./workspace.js";
 import { MAX_RATINGS_PER_RUN, SdkLessonProposer, type LessonProposer, type ProposedLesson, type RatingForLearning } from "./lessons.js";
 
 export interface StudioServerOptions {
@@ -492,8 +492,8 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
     if (typeof body.name !== "string") return sendText(res, 400, "expected { name: string }");
     const made = workspace.create(body.name, EXAMPLE_SPEC);
     if (!made.ok) {
-      if (made.error === "exists") return sendText(res, 409, "a diagram with that name already exists");
-      return sendText(res, 400, "give the diagram a name with letters or digits");
+      if (made.error === "exists") return sendText(res, 409, `${diagramFileName(body.name)} already exists; pick another name`);
+      return sendText(res, 400, "Give the diagram a name with letters or digits.");
     }
     known.set(workspace.pathOf(made.entry.name)!, versionOf(EXAMPLE_SPEC));
     listChanged();

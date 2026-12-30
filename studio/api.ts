@@ -2,25 +2,50 @@
 import { TurnRejected, type ChatSnapshot } from "./chat-controller.js";
 import type { DiskSpec, SaveResult } from "./controller.js";
 import type { FeedbackRecord, ProposeResult, Rating, RatingDetails, RatingTarget } from "./feedback-controller.js";
+import type { DiagramEntry, DiagramList } from "./workspace.js";
 
 export interface ServerState {
   spec: { path: string; text: string | null; version: string };
   catalogs: { name: string; text: string; icons: Record<string, string> }[];
 }
 
-export async function fetchState(): Promise<ServerState> {
-  const res = await fetch("/api/state", { cache: "no-store" });
+/** The base of a diagram's routes. */
+const diagramPath = (diagram: string) => `/api/diagrams/${encodeURIComponent(diagram)}`;
+
+export async function fetchDiagrams(): Promise<DiagramList> {
+  const res = await fetch("/api/diagrams", { cache: "no-store" });
+  if (!res.ok) throw new Error(`the server answered ${res.status}`);
+  return (await res.json()) as DiagramList;
+}
+
+export type CreateResult = { ok: true; diagram: DiagramEntry } | { ok: false; error: string };
+
+/** Creates a diagram from a name; a taken or unusable name comes back as the server's reason. */
+export async function createDiagram(name: string): Promise<CreateResult> {
+  const res = await fetch("/api/diagrams", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ name }) });
+  if (res.status === 201) return { ok: true, diagram: (await res.json()) as DiagramEntry };
+  if (res.status === 400 || res.status === 409) return { ok: false, error: await res.text() };
+  throw await failure(res);
+}
+
+export async function deleteDiagram(diagram: string): Promise<void> {
+  const res = await fetch(diagramPath(diagram), { method: "DELETE" });
+  if (!res.ok) throw await failure(res);
+}
+
+export async function fetchState(diagram: string): Promise<ServerState> {
+  const res = await fetch(`${diagramPath(diagram)}/state`, { cache: "no-store" });
   if (!res.ok) throw new Error(`the server answered ${res.status}`);
   return (await res.json()) as ServerState;
 }
 
-export async function fetchSpec(): Promise<DiskSpec> {
-  const { spec } = await fetchState();
+export async function fetchSpec(diagram: string): Promise<DiskSpec> {
+  const { spec } = await fetchState(diagram);
   return { text: spec.text, version: spec.version };
 }
 
-export async function saveSpec(text: string, baseVersion: string): Promise<SaveResult> {
-  const res = await fetch("/api/spec", {
+export async function saveSpec(diagram: string, text: string, baseVersion: string): Promise<SaveResult> {
+  const res = await fetch(`${diagramPath(diagram)}/spec`, {
     method: "PUT",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ text, baseVersion }),
@@ -33,14 +58,21 @@ export async function saveSpec(text: string, baseVersion: string): Promise<SaveR
 }
 
 export interface ServerEvents {
-  spec(version: string): void;
+  /** A diagram's file changed outside the studio. */
+  spec(diagram: string, version: string): void;
+  /** Diagrams were added, removed or retitled. */
+  diagrams(): void;
   catalog(name: string): void;
   connection(connected: boolean): void;
 }
 
 export function subscribe(handlers: ServerEvents): () => void {
   const source = new EventSource("/api/events");
-  source.addEventListener("spec", (e) => handlers.spec((JSON.parse((e as MessageEvent<string>).data) as { version: string }).version));
+  source.addEventListener("spec", (e) => {
+    const { diagram, version } = JSON.parse((e as MessageEvent<string>).data) as { diagram: string; version: string };
+    handlers.spec(diagram, version);
+  });
+  source.addEventListener("diagrams", () => handlers.diagrams());
   source.addEventListener("catalog", (e) => handlers.catalog((JSON.parse((e as MessageEvent<string>).data) as { name: string }).name));
   source.addEventListener("open", () => handlers.connection(true));
   source.addEventListener("error", () => handlers.connection(false));
@@ -49,11 +81,12 @@ export function subscribe(handlers: ServerEvents): () => void {
 
 const JSON_HEADERS = { "content-type": "application/json" };
 
-export async function sendTurn(message: string, specText: string, model: string | undefined): Promise<AsyncIterable<string>> {
-  const res = await fetch("/api/chat", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ message, specText, model }) });
+/** Starts a turn; a refusal carries the server's reason, such as which diagram Claude is busy with. */
+export async function sendTurn(diagram: string, message: string, specText: string, model: string | undefined): Promise<AsyncIterable<string>> {
+  const res = await fetch(`${diagramPath(diagram)}/chat`, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ message, specText, model }) });
   if (!res.ok || !res.body) {
     const text = await res.text();
-    throw new TurnRejected(res.status, res.status === 409 ? "Claude is already working on a turn, maybe in another tab." : text || `the server answered ${res.status}`);
+    throw new TurnRejected(res.status, text || `the server answered ${res.status}`);
   }
   const body = res.body.pipeThrough(new TextDecoderStream());
   return {
@@ -72,12 +105,12 @@ export async function sendTurn(message: string, specText: string, model: string 
   };
 }
 
-export async function stopTurn(): Promise<void> {
-  await fetch("/api/chat/stop", { method: "POST", headers: JSON_HEADERS, body: "{}" });
+export async function stopTurn(diagram: string): Promise<void> {
+  await fetch(`${diagramPath(diagram)}/chat/stop`, { method: "POST", headers: JSON_HEADERS, body: "{}" });
 }
 
-export async function loadChat(): Promise<ChatSnapshot> {
-  const res = await fetch("/api/chat", { cache: "no-store" });
+export async function loadChat(diagram: string): Promise<ChatSnapshot> {
+  const res = await fetch(`${diagramPath(diagram)}/chat`, { cache: "no-store" });
   if (!res.ok) throw new Error(`the server answered ${res.status}`);
   return (await res.json()) as ChatSnapshot;
 }
@@ -87,8 +120,8 @@ export async function setChatModel(model: string): Promise<void> {
   if (!res.ok) throw new Error((await res.text()) || `the server answered ${res.status}`);
 }
 
-export async function resetChat(): Promise<void> {
-  const res = await fetch("/api/chat", { method: "DELETE" });
+export async function resetChat(diagram: string): Promise<void> {
+  const res = await fetch(`${diagramPath(diagram)}/chat`, { method: "DELETE" });
   if (!res.ok) throw new Error((await res.text()) || `the server answered ${res.status}`);
 }
 
@@ -102,8 +135,10 @@ export async function listFeedback(): Promise<{ records: FeedbackRecord[]; dir: 
   return (await res.json()) as { records: FeedbackRecord[]; dir: string };
 }
 
-export async function saveFeedback(target: RatingTarget, rating: Rating, details: RatingDetails): Promise<FeedbackRecord> {
-  const res = await fetch("/api/feedback", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({ ...target, rating, ...details }) });
+/** Saves a rating; a diagram rating names the diagram it rates. */
+export async function saveFeedback(diagram: string, target: RatingTarget, rating: Rating, details: RatingDetails): Promise<FeedbackRecord> {
+  const body = { ...target, ...(target.subject === "diagram" ? { diagram } : {}), rating, ...details };
+  const res = await fetch("/api/feedback", { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(body) });
   if (!res.ok) throw await failure(res);
   return (await res.json()) as FeedbackRecord;
 }

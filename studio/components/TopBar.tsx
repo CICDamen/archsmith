@@ -1,4 +1,5 @@
 import { FileCode2, MessageSquareHeart, Save } from "lucide-react";
+import type { ReactNode } from "react";
 import type { StudioState } from "../controller.js";
 import type { Rating } from "../feedback-controller.js";
 import { ProblemsPopover } from "./ProblemsPopover.js";
@@ -6,6 +7,8 @@ import { RatingButtons } from "./RatingButtons.js";
 
 interface Props {
   specPath: string;
+  /** The diagram menu, in place of the file name. */
+  menu: ReactNode;
   state: Readonly<StudioState>;
   specOpen: boolean;
   onToggleSpec(): void;
@@ -20,14 +23,12 @@ interface Props {
   onToggleFeedback(): void;
 }
 
-export function TopBar({ specPath, state, specOpen, onToggleSpec, onSave, onOpenAt, rating, canRate, onRate, feedbackOpen, onToggleFeedback }: Props) {
+export function TopBar({ specPath, menu, state, specOpen, onToggleSpec, onSave, onOpenAt, rating, canRate, onRate, feedbackOpen, onToggleFeedback }: Props) {
   return (
     <header className="flex h-12 shrink-0 items-center gap-3 bg-white px-4">
       <span className="text-[15px] font-semibold tracking-tight">archsmith</span>
       <span className="h-4 w-px bg-rule" aria-hidden="true" />
-      <span className="min-w-0 truncate text-sm text-graphite" title={specPath}>
-        {specPath}
-      </span>
+      {menu}
       {state.dirty && (
         <span className="flex shrink-0 items-center gap-1.5 text-xs text-graphite">
           <span className="size-1.5 rounded-full bg-amber" aria-hidden="true" />

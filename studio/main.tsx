@@ -1,10 +1,13 @@
 import { createRoot } from "react-dom/client";
 import { loadCatalog, parseSpec, renderSpec, specElements, type CatalogSource } from "../src/index.js";
 import {
+  createDiagram,
   decideLessons,
+  deleteDiagram,
   deleteFeedback,
   diagramKey,
   feedbackSpec,
+  fetchDiagrams,
   fetchSpec,
   fetchState,
   listFeedback,
@@ -22,6 +25,7 @@ import {
   type ServerState,
 } from "./api.js";
 import { App, type Studio } from "./components/App.js";
+import { EmptyWorkspace } from "./components/EmptyWorkspace.js";
 import { ChatController, type ChatState } from "./chat-controller.js";
 import { SpecEditor } from "./codemirror.js";
 import { StudioController, type StudioState } from "./controller.js";
@@ -29,6 +33,7 @@ import { DrawioEmbed } from "./drawio-embed.js";
 import { EXAMPLE_SPEC } from "../src/spec/example.js";
 import { FeedbackController, type FeedbackState } from "./feedback-controller.js";
 import { Store } from "./store.js";
+import { diagramAddress, requestedDiagram, startDiagram, type DiagramList } from "./workspace.js";
 
 /** Catalog sources whose icon files come from the server, which read them from disk. */
 function catalogSources(catalogs: ServerState["catalogs"]): CatalogSource[] {
@@ -43,15 +48,43 @@ function catalogSources(catalogs: ServerState["catalogs"]): CatalogSource[] {
   }));
 }
 
+/** Creates a diagram and opens it; returns the reason when the name is refused. */
+async function createAndOpen(name: string, go: (address: string) => void): Promise<string | null> {
+  const result = await createDiagram(name);
+  if (!result.ok) return result.error;
+  go(diagramAddress(result.diagram.name));
+  return null;
+}
+
 async function start(root: HTMLElement): Promise<void> {
+  let list: DiagramList;
   let server;
+  let diagram: string;
   try {
-    server = await fetchState();
+    list = await fetchDiagrams();
+    const choice = startDiagram(requestedDiagram(location.search), list);
+    if (choice.kind === "redirect") return location.replace(diagramAddress(choice.name));
+    if (choice.kind === "empty") {
+      document.title = "archsmith studio";
+      // A diagram written into the empty workspace from outside opens on its own.
+      subscribe({ spec: () => undefined, catalog: () => undefined, connection: () => undefined, diagrams: () => location.reload() });
+      createRoot(root).render(<EmptyWorkspace onCreate={(name) => createAndOpen(name, (a) => location.assign(a))} />);
+      return;
+    }
+    diagram = choice.name;
+    server = await fetchState(diagram);
   } catch (e) {
     root.textContent = `Can't reach the studio server: ${(e as Error).message}. Start it with archsmith studio <spec>.`;
     return;
   }
   const specPath = server.spec.path;
+  const diagramsStore = new Store<DiagramList>(list);
+  // Set when the page navigates on purpose, after any unsaved edits were dealt with.
+  let leaving = false;
+  const go = (address: string) => {
+    leaving = true;
+    location.assign(address);
+  };
   let catalogs = catalogSources(server.catalogs);
   document.title = `${specPath} · archsmith studio`;
 
@@ -62,8 +95,8 @@ async function start(root: HTMLElement): Promise<void> {
   let editor: SpecEditor | undefined;
   const controller = new StudioController({ text: server.spec.text, version: server.spec.version }, EXAMPLE_SPEC, {
     render: (text) => renderSpec(text, { catalogs, sourceName: specPath }),
-    save: saveSpec,
-    fetchSpec,
+    save: (text, baseVersion) => saveSpec(diagram, text, baseVersion),
+    fetchSpec: () => fetchSpec(diagram),
     onChange: (state) => {
       editor?.sync(state);
       studioStore.set(state);
@@ -76,11 +109,11 @@ async function start(root: HTMLElement): Promise<void> {
   studioStore.set(controller.state);
 
   const chat = new ChatController({
-    sendTurn,
-    stop: stopTurn,
-    load: loadChat,
+    sendTurn: (message, specText, model) => sendTurn(diagram, message, specText, model),
+    stop: () => stopTurn(diagram),
+    load: () => loadChat(diagram),
     setModel: setChatModel,
-    reset: resetChat,
+    reset: () => resetChat(diagram),
     getSpecText: () => controller.state.text,
     onTurnStart: () => {
       editor.beginTurn();
@@ -97,7 +130,7 @@ async function start(root: HTMLElement): Promise<void> {
   const feedbackStore = new Store<FeedbackState>({} as FeedbackState);
   const feedback = new FeedbackController({
     list: listFeedback,
-    save: saveFeedback,
+    save: (target, rating, details) => saveFeedback(diagram, target, rating, details),
     remove: deleteFeedback,
     loadLessons,
     saveLessons,
@@ -123,13 +156,18 @@ async function start(root: HTMLElement): Promise<void> {
     }
   });
   window.addEventListener("beforeunload", (e) => {
-    if (controller.state.dirty) e.preventDefault();
+    if (controller.state.dirty && !leaving) e.preventDefault();
   });
 
   subscribe({
-    spec: (version) => void controller.diskChanged(version),
+    spec: (name, version) => {
+      if (name === diagram) void controller.diskChanged(version);
+    },
+    diagrams: () => {
+      void fetchDiagrams().then((l) => diagramsStore.set(l), () => undefined);
+    },
     catalog: () => {
-      void fetchState().then((s) => {
+      void fetchState(diagram).then((s) => {
         catalogs = catalogSources(s.catalogs);
         return controller.renderNow();
       });
@@ -139,6 +177,19 @@ async function start(root: HTMLElement): Promise<void> {
 
   const studio: Studio = {
     specPath,
+    diagram,
+    diagramsStore,
+    go,
+    createDiagram: (name) => createAndOpen(name, go),
+    deleteDiagram: async () => {
+      try {
+        await deleteDiagram(diagram);
+      } catch (e) {
+        return (e as Error).message;
+      }
+      go("/");
+      return null;
+    },
     controller,
     chat,
     feedback,
