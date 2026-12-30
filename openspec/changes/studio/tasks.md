@@ -36,7 +36,7 @@
 
 ## 6. Integration
 
-- [ ] 6.1 Run `archsmith studio` on each example and check each `studio` spec scenario by hand: preview matches the file, redraw after a pause, `aws-s4` diagnostics with the old diagram kept, save, external edit with a clean and with a dirty editor, conflicting save, catalog edit, a new file, a shape dragged in the preview being replaced, and a request with a foreign `Host` refused. Record the results in the PR description
+- [x] 6.1 Run `archsmith studio` on each example and check each `studio` spec scenario by hand: preview matches the file, redraw after a pause, `aws-s4` diagnostics with the old diagram kept, save, external edit with a clean and with a dirty editor, conflicting save, catalog edit, a new file, a shape dragged in the preview being replaced, and a request with a foreign `Host` refused. Record the results in the PR description
 
 ## Workflow follow-up
 
