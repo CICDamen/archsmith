@@ -26,6 +26,6 @@ Out of scope for this change: saving or importing edits made in draw.io, a self-
 ## Impact
 
 - New `studio` command in `src/cli/`, and a small local HTTP server built on Node's `http` module, with no web framework.
-- New browser code in `studio/`, bundled into `dist/studio/` as part of `npm run build`. It imports the core directly, so the core boundary test keeps covering the code the browser runs.
+- New browser code in `studio/`, bundled into `dist/studio/` as part of `bun run build`. It imports the core directly, so the core boundary test keeps covering the code the browser runs.
 - New dev dependencies for bundling the browser code and for the code editor component (see design.md).
 - The preview loads draw.io from `embed.diagrams.net`, so the studio needs internet access. The CLI itself still works offline.

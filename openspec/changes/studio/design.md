@@ -42,7 +42,7 @@ src/cli/
 `controller.ts`, `drawio-embed.ts` and `example.ts` use no DOM globals, so vitest can test them in Node. `main.ts` only connects them to the page.
 
 ### 3. Bundle with esbuild into `dist/studio/`
-`scripts/build-studio.mjs` bundles `studio/main.ts` (with the core and CodeMirror) into `dist/studio/studio.js` and copies `index.html` and the CSS. `npm run build` runs it after `tsc`. A separate `tsconfig.studio.json` with the DOM library type-checks `studio/`, and `npm run typecheck` includes it.
+`scripts/build-studio.mjs` bundles `studio/main.ts` (with the core and CodeMirror) into `dist/studio/studio.js` and copies `index.html` and the CSS. `bun run build` runs it after `tsc`. A separate `tsconfig.studio.json` with the DOM library type-checks `studio/`, and `bun run typecheck` includes it.
 *Alternatives:* Vite brings a dev server and plugin system the studio doesn't need, because the studio's own server serves the bundle. Plain `tsc` output can't resolve the bare package imports in a browser without an import map.
 
 ### 4. CodeMirror 6 as the editor

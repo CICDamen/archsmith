@@ -2,9 +2,9 @@
 
 ## 1. Build setup
 
-- [x] 1.1 Add the dev dependencies `esbuild`, `@codemirror/state`, `@codemirror/view`, `@codemirror/commands`, `@codemirror/lang-yaml` and `@codemirror/lint`, and verify that `npm install` succeeds and `npm test` still passes
-- [x] 1.2 Add `tsconfig.studio.json` (DOM library, `studio/` only) and include it in `npm run typecheck`, and verify that a placeholder `studio/main.ts` type-checks and that a DOM call in a `src/` file fails the existing typecheck
-- [x] 1.3 Add `scripts/build-studio.mjs`, which bundles `studio/main.ts` into `dist/studio/studio.js` and copies `index.html` and `studio.css`, and wire it into `npm run build` after `tsc`. Verify that a clean build creates the three files and that `studio.js` contains no `require(` or `node:` references
+- [x] 1.1 Add the dev dependencies `esbuild`, `@codemirror/state`, `@codemirror/view`, `@codemirror/commands`, `@codemirror/lang-yaml` and `@codemirror/lint`, and verify that `bun install` succeeds and `bun run test` still passes
+- [x] 1.2 Add `tsconfig.studio.json` (DOM library, `studio/` only) and include it in `bun run typecheck`, and verify that a placeholder `studio/main.ts` type-checks and that a DOM call in a `src/` file fails the existing typecheck
+- [x] 1.3 Add `scripts/build-studio.mjs`, which bundles `studio/main.ts` into `dist/studio/studio.js` and copies `index.html` and `studio.css`, and wire it into `bun run build` after `tsc`. Verify that a clean build creates the three files and that `studio.js` contains no `require(` or `node:` references
 - [x] 1.4 Extend `test/core-boundary.test.ts` to scan `studio/` with an allowlist of the core, CodeMirror packages and relative imports, and verify by temporarily adding `import "node:fs"` to a studio file and watching the test fail
 
 ## 2. Shared CLI file helpers
@@ -31,7 +31,7 @@
 - [x] 5.2 Implement `drawio-embed.ts` (wait for `init`, post `load`, queue the latest XML until `init`, ignore other origins), and verify with unit tests using a fake window and iframe
 - [x] 5.3 Add `example.ts` with a short starter spec, and verify with a test that it renders without diagnostics
 - [x] 5.4 Add a test that `renderSpec` called the way the controller calls it (spec text, catalog texts in startup order, spec path as `sourceName`) gives byte-identical output to `archsmith render --output -` for each file in `examples/`
-- [x] 5.5 Build `index.html`, `studio.css`, `api.ts` and `main.ts`: the editor with YAML highlighting and lint markers, the preview iframe, the diagnostics list, the unsaved marker, Save with Ctrl+S or Cmd+S, and the reload-or-keep notice. Verify with `npm run build` and by opening `archsmith studio examples/cloud-deployment.arch.yaml`
+- [x] 5.5 Build `index.html`, `studio.css`, `api.ts` and `main.ts`: the editor with YAML highlighting and lint markers, the preview iframe, the diagnostics list, the unsaved marker, Save with Ctrl+S or Cmd+S, and the reload-or-keep notice. Verify with `bun run build` and by opening `archsmith studio examples/cloud-deployment.arch.yaml`
 - [x] 5.6 Document the studio (starting it, what redraws when, saving and conflicts, the internet requirement, the read-only preview) in `docs/studio.md`, and verify that every command in it runs as written
 
 ## 6. Integration
@@ -41,4 +41,4 @@
 ## Workflow follow-up
 
 - Archive the change with `/openspec-archive-change` once it's implemented and reviewed, so the `studio` capability and the new `cli` requirements land in `openspec/specs/`.
-- Next on the roadmap: `shape-library`, `drawio-import`, `conventions`, `learn-from-edits`, `llm-frontend`.
+- Next: `llm-frontend`, planned together with a `web-app` change that grows the studio into the main app: a modern, canvas-first page where a chat replaces the YAML editor as the main way to change a drawing, and where a drawing can start from a library drawing (with `shape-library` and `drawio-import`). The YAML editor stays available but out of the way. Then `conventions` and `learn-from-edits`.

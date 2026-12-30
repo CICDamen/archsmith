@@ -8,13 +8,13 @@ archsmith takes a small YAML **diagram spec** (groups, services and the flows be
 
 ## Install
 
-Requires Node.js 20 or newer.
+Requires Node.js 20 or newer to run, and [Bun](https://bun.sh) to install and build.
 
 ```sh
 git clone <this repository> && cd archsmith
-npm install
-npm run build
-npm link        # puts `archsmith` on your PATH
+bun install
+bun run build
+bun link        # puts `archsmith` on your PATH
 ```
 
 ## Quick start
@@ -97,8 +97,8 @@ const drawio = await render(specText, { catalogs: [myCatalogYaml] });
 ## Development
 
 ```sh
-npm test                    # builds, then runs all tests
-npm run test:update-golden  # re-render the example drawings after an intended change
+bun run test                # builds, then runs all tests
+bun run test:update-golden  # re-render the example drawings after an intended change
 ```
 
 ## License

@@ -1,6 +1,6 @@
 // Golden files: each example spec is rendered and compared byte-for-byte with
 // its committed .drawio file. After an intended change, refresh them with
-// `npm run test:update-golden` and review the diff.
+// `bun run test:update-golden` and review the diff.
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
@@ -21,6 +21,6 @@ describe("golden drawings", () => {
     const actual = await render(readFileSync(specPath, "utf8"), { sourceName: specPath });
     if (UPDATE) writeFileSync(goldenPath, actual);
     const golden = readFileSync(goldenPath, "utf8");
-    expect(actual === golden, `${file} differs from its golden file; run npm run test:update-golden if intended`).toBe(true);
+    expect(actual === golden, `${file} differs from its golden file; run bun run test:update-golden if intended`).toBe(true);
   });
 });

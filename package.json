@@ -22,11 +22,11 @@
     "node": ">=20"
   },
   "scripts": {
-    "embed": "node scripts/embed-catalog.mjs",
-    "build": "npm run embed && tsc -p tsconfig.build.json && node scripts/build-studio.mjs",
-    "typecheck": "npm run embed && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.studio.json",
-    "test": "npm run build && vitest run",
-    "test:update-golden": "npm run build && UPDATE_GOLDEN=1 vitest run test/golden.test.ts"
+    "embed": "bun scripts/embed-catalog.mjs",
+    "build": "bun run embed && tsc -p tsconfig.build.json && bun scripts/build-studio.mjs",
+    "typecheck": "bun run embed && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.studio.json",
+    "test": "bun run build && vitest run",
+    "test:update-golden": "bun run build && UPDATE_GOLDEN=1 vitest run test/golden.test.ts"
   },
   "dependencies": {
     "commander": "^15.1.0",
