@@ -6,31 +6,8 @@
     <title>archsmith studio</title>
     <link rel="stylesheet" href="/studio.css" />
   </head>
-  <body>
-    <header class="bar">
-      <span class="brand">archsmith studio</span>
-      <span class="file" id="file"></span>
-      <span class="dirty" id="dirty" hidden title="Unsaved changes">● unsaved</span>
-      <span class="status" id="status" role="status"></span>
-      <button type="button" id="save" title="Save (Ctrl+S / Cmd+S)">Save</button>
-    </header>
-    <div class="notice" id="notice" role="alert" hidden>
-      <span id="notice-text"></span>
-      <button type="button" id="reload">Reload from disk</button>
-      <button type="button" id="keep">Keep my edits</button>
-    </div>
-    <main class="panes">
-      <section class="left">
-        <div class="editor" id="editor"></div>
-        <section class="problems" id="problems" aria-label="Problems" hidden>
-          <h2 id="problems-title">Problems</h2>
-          <ul id="problem-list"></ul>
-        </section>
-      </section>
-      <section class="right">
-        <iframe id="preview" title="draw.io preview"></iframe>
-      </section>
-    </main>
+  <body class="h-full">
+    <div id="root" class="h-full"></div>
     <script type="module" src="/studio.js"></script>
   </body>
 </html>

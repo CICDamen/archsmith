@@ -1,6 +1,8 @@
-#!/usr/bin/env node
-// Bundles the studio page (studio/main.ts plus the core and CodeMirror) into
-// dist/studio/, next to the built CLI that serves it (see the studio design.md 3).
+#!/usr/bin/env bun
+// Bundles the studio page (studio/main.tsx plus the core, React and CodeMirror)
+// into dist/studio/ next to the built CLI, and builds its stylesheet with the
+// Tailwind CLI (see the web-app design.md 9).
+import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,17 +13,24 @@ const out = join(root, "dist/studio");
 mkdirSync(out, { recursive: true });
 
 await build({
-  entryPoints: [join(root, "studio/main.ts")],
+  entryPoints: [join(root, "studio/main.tsx")],
   outfile: join(out, "studio.js"),
   bundle: true,
   format: "esm",
   platform: "browser",
   target: "es2022",
+  jsx: "automatic",
   minify: true,
   legalComments: "none",
+  define: { "process.env.NODE_ENV": '"production"' },
   logLevel: "warning",
 });
 
-for (const file of ["index.html", "studio.css"]) {
-  copyFileSync(join(root, "studio", file), join(out, file));
-}
+const tailwind = spawnSync(
+  join(root, "node_modules/.bin/tailwindcss"),
+  ["-i", join(root, "studio/app.css"), "-o", join(out, "studio.css"), "--minify"],
+  { cwd: root, stdio: ["ignore", "ignore", "inherit"] },
+);
+if (tailwind.status !== 0) process.exit(tailwind.status ?? 1);
+
+copyFileSync(join(root, "studio/index.html"), join(out, "index.html"));
