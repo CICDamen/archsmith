@@ -1,0 +1,51 @@
+# Data platform: left-to-right stages as capability blocks, on Azure.
+title: Analytics platform
+direction: left-to-right
+
+groups:
+  sources: { label: Sources }
+  ingest: { label: Ingest }
+  store: { label: Store }
+  process: { label: Process }
+  serve: { label: Serve }
+
+nodes:
+  erp:
+    service: external-system
+    label: ERP
+    group: sources
+  crm:
+    service: generic-database
+    label: CRM database
+    group: sources
+  adf:
+    service: azure-data-factory
+    group: ingest
+  raw:
+    service: azure-blob-storage
+    label: Raw zone
+    group: store
+  curated:
+    service: azure-blob-storage
+    label: Curated zone
+    group: store
+  databricks:
+    service: azure-databricks
+    group: process
+  warehouse:
+    service: azure-sql
+    label: Serving DB
+    group: serve
+  bi:
+    service: external-system
+    label: BI dashboards
+    group: serve
+
+flows:
+  - { from: erp, to: adf, label: nightly export }
+  - { from: crm, to: adf, label: CDC }
+  - { from: adf, to: raw }
+  - { from: raw, to: databricks }
+  - { from: databricks, to: curated }
+  - { from: curated, to: warehouse }
+  - { from: warehouse, to: bi }

@@ -1,0 +1,244 @@
+# Built-in archsmith service catalog.
+# Edit this file, not builtin.generated.ts (scripts/embed-catalog.mjs embeds it at build time).
+# Icon styles come from draw.io's own sidebar shape sets (AWS4, Azure2, GCP2).
+# Format: docs/catalog.md
+
+entries:
+  - id: aws-s3
+    name: "Amazon S3"
+    kind: node
+    vendor: aws
+    role: object-storage
+    style: "sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#7AA116;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=12;fontStyle=0;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.s3;"
+  - id: aws-lambda
+    name: "AWS Lambda"
+    kind: node
+    vendor: aws
+    role: serverless-compute
+    style: "sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#ED7100;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=12;fontStyle=0;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.lambda;"
+  - id: aws-eks
+    name: "Amazon EKS"
+    kind: node
+    vendor: aws
+    role: container-orchestration
+    style: "sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#ED7100;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=12;fontStyle=0;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.eks;"
+  - id: aws-rds
+    name: "Amazon RDS"
+    kind: node
+    vendor: aws
+    role: relational-database
+    style: "sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#C925D1;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=12;fontStyle=0;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.rds;"
+  - id: aws-bedrock
+    name: "Amazon Bedrock"
+    kind: node
+    vendor: aws
+    role: llm-endpoint
+    style: "sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#01A88D;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=12;fontStyle=0;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.bedrock;"
+  - id: aws-api-gateway
+    name: "Amazon API Gateway"
+    kind: node
+    vendor: aws
+    role: api-gateway
+    style: "sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#E7157B;strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=12;fontStyle=0;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.api_gateway;"
+  - id: aws-cloud
+    name: "AWS Cloud"
+    kind: group
+    vendor: aws
+    role: cloud-account
+    style: "outlineConnect=0;gradientColor=none;html=1;whiteSpace=wrap;fontSize=12;fontStyle=0;container=1;pointerEvents=0;collapsible=0;recursiveResize=0;shape=mxgraph.aws4.group;grIcon=mxgraph.aws4.group_aws_cloud_alt;strokeColor=#232F3E;fillColor=none;fontColor=#232F3E;dashed=0;verticalAlign=top;align=left;spacingLeft=30;"
+  - id: aws-region
+    name: "Region"
+    kind: group
+    vendor: aws
+    role: region
+    style: "outlineConnect=0;gradientColor=none;html=1;whiteSpace=wrap;fontSize=12;fontStyle=0;container=1;pointerEvents=0;collapsible=0;recursiveResize=0;shape=mxgraph.aws4.group;grIcon=mxgraph.aws4.group_region;strokeColor=#00A4A6;fillColor=none;fontColor=#147EBA;dashed=1;verticalAlign=top;align=left;spacingLeft=30;"
+  - id: aws-vpc
+    name: "VPC"
+    kind: group
+    vendor: aws
+    role: virtual-network
+    style: "outlineConnect=0;gradientColor=none;html=1;whiteSpace=wrap;fontSize=12;fontStyle=0;container=1;pointerEvents=0;collapsible=0;recursiveResize=0;shape=mxgraph.aws4.group;grIcon=mxgraph.aws4.group_vpc2;strokeColor=#8C4FFF;fillColor=none;fontColor=#AAB7B8;dashed=0;verticalAlign=top;align=left;spacingLeft=30;"
+  - id: aws-subnet
+    name: "Private subnet"
+    kind: group
+    vendor: aws
+    role: subnet
+    style: "outlineConnect=0;gradientColor=none;html=1;whiteSpace=wrap;fontSize=12;fontStyle=0;container=1;pointerEvents=0;collapsible=0;recursiveResize=0;shape=mxgraph.aws4.group;grIcon=mxgraph.aws4.group_security_group;grStroke=0;strokeColor=#00A4A6;fillColor=#E6F6F7;fontColor=#147EBA;dashed=0;verticalAlign=top;align=left;spacingLeft=30;"
+  - id: aws-public-subnet
+    name: "Public subnet"
+    kind: group
+    vendor: aws
+    role: subnet
+    style: "outlineConnect=0;gradientColor=none;html=1;whiteSpace=wrap;fontSize=12;fontStyle=0;container=1;pointerEvents=0;collapsible=0;recursiveResize=0;shape=mxgraph.aws4.group;grIcon=mxgraph.aws4.group_security_group;grStroke=0;strokeColor=#7AA116;fillColor=#F2F6E8;fontColor=#248814;dashed=0;verticalAlign=top;align=left;spacingLeft=30;"
+  - id: azure-blob-storage
+    name: "Blob Storage"
+    kind: node
+    vendor: azure
+    role: object-storage
+    width: 64
+    height: 51
+    style: "image;aspect=fixed;html=1;align=center;fontSize=12;image=img/lib/azure2/storage/Storage_Accounts.svg;"
+  - id: azure-functions
+    name: "Azure Functions"
+    kind: node
+    vendor: azure
+    role: serverless-compute
+    width: 64
+    height: 56
+    style: "image;aspect=fixed;html=1;align=center;fontSize=12;image=img/lib/azure2/compute/Function_Apps.svg;"
+  - id: azure-aks
+    name: "Azure Kubernetes Service"
+    kind: node
+    vendor: azure
+    role: container-orchestration
+    width: 64
+    height: 56
+    style: "image;aspect=fixed;html=1;align=center;fontSize=12;image=img/lib/azure2/containers/Kubernetes_Services.svg;"
+  - id: azure-sql
+    name: "Azure SQL Database"
+    kind: node
+    vendor: azure
+    role: relational-database
+    width: 48
+    height: 64
+    style: "image;aspect=fixed;html=1;align=center;fontSize=12;image=img/lib/azure2/databases/SQL_Database.svg;"
+  - id: azure-openai
+    name: "Azure OpenAI"
+    kind: node
+    vendor: azure
+    role: llm-endpoint
+    width: 64
+    height: 64
+    style: "image;aspect=fixed;html=1;align=center;fontSize=12;image=img/lib/azure2/ai_machine_learning/Azure_OpenAI.svg;"
+  - id: azure-apim
+    name: "API Management"
+    kind: node
+    vendor: azure
+    role: api-gateway
+    width: 64
+    height: 60
+    style: "image;aspect=fixed;html=1;align=center;fontSize=12;image=img/lib/azure2/app_services/API_Management_Services.svg;"
+  - id: azure-ai-search
+    name: "Azure AI Search"
+    kind: node
+    vendor: azure
+    role: vector-search
+    width: 64
+    height: 44
+    style: "image;aspect=fixed;html=1;align=center;fontSize=12;image=img/lib/azure2/app_services/Search_Services.svg;"
+  - id: azure-data-factory
+    name: "Data Factory"
+    kind: node
+    vendor: azure
+    role: data-ingestion
+    width: 64
+    height: 64
+    style: "image;aspect=fixed;html=1;align=center;fontSize=12;image=img/lib/azure2/databases/Data_Factory.svg;"
+  - id: azure-databricks
+    name: "Azure Databricks"
+    kind: node
+    vendor: azure
+    role: data-processing
+    width: 60
+    height: 64
+    style: "image;aspect=fixed;html=1;align=center;fontSize=12;image=img/lib/azure2/analytics/Azure_Databricks.svg;"
+  - id: azure-subscription
+    name: "Subscription"
+    kind: group
+    vendor: azure
+    role: cloud-account
+    style: "rounded=0;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;pointerEvents=0;fillColor=none;strokeColor=#0078D4;dashed=0;fontColor=#0078D4;fontStyle=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontSize=12;"
+  - id: azure-resource-group
+    name: "Resource group"
+    kind: group
+    vendor: azure
+    role: resource-group
+    style: "rounded=0;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;pointerEvents=0;fillColor=none;strokeColor=#7A7A7A;dashed=1;fontColor=#505050;fontStyle=0;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontSize=12;"
+  - id: azure-vnet
+    name: "Virtual network"
+    kind: group
+    vendor: azure
+    role: virtual-network
+    style: "rounded=0;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;pointerEvents=0;fillColor=#F2F8FD;strokeColor=#5EA0EF;dashed=0;fontColor=#1B6AC9;fontStyle=0;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontSize=12;"
+  - id: azure-subnet
+    name: "Subnet"
+    kind: group
+    vendor: azure
+    role: subnet
+    style: "rounded=0;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;pointerEvents=0;fillColor=none;strokeColor=#5EA0EF;dashed=1;fontColor=#1B6AC9;fontStyle=0;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontSize=12;"
+  - id: gcp-cloud-storage
+    name: "Cloud Storage"
+    kind: node
+    vendor: gcp
+    role: object-storage
+    width: 64
+    height: 52
+    style: "editableCssRules=.*;sketch=0;html=1;verticalAlign=top;labelPosition=center;verticalLabelPosition=bottom;align=center;spacingTop=-6;fontSize=11;fontStyle=1;fontColor=#999999;shape=image;aspect=fixed;imageAspect=0;image=data:image/svg+xml,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnY9Imh0dHBzOi8vdmVjdGEuaW8vbmFubyIgd2lkdGg9IjIwIiBoZWlnaHQ9IjE2IiB2aWV3Qm94PSIwIDAgMjAgMTYiPiYjeGE7CTxzdHlsZSB0eXBlPSJ0ZXh0L2NzcyI+JiN4YTsJLnN0MHtmaWxsOiM0Mjg1ZjQ7fSYjeGE7CS5zdDF7ZmlsbDojNjY5ZGY2O30mI3hhOwkuc3Qye2ZpbGw6I2FlY2JmYTt9JiN4YTsJLnN0M3tmaWxsOiNmZmY7fSYjeGE7CTwvc3R5bGU+JiN4YTsJPHBhdGggY2xhc3M9InN0MiIgZD0iTTAgMGgyMHY3SDB6Ii8+JiN4YTsJPHBhdGggY2xhc3M9InN0MSIgZD0iTTE4IDBoMnY3aC0yeiIvPiYjeGE7CTxwYXRoIGNsYXNzPSJzdDAiIGQ9Ik0xOCA3bDItN2gtMnoiLz4mI3hhOwk8cGF0aCBjbGFzcz0ic3QxIiBkPSJNMCAwaDJ2N0gweiIvPiYjeGE7CTxnIGNsYXNzPSJzdDMiPiYjeGE7CQk8cGF0aCBkPSJNNCAzaDZ2MUg0eiIvPiYjeGE7CQk8cmVjdCB4PSIxMyIgeT0iMiIgd2lkdGg9IjMiIGhlaWdodD0iMyIgcng9IjEuNSIvPiYjeGE7CTwvZz4mI3hhOwk8cGF0aCBjbGFzcz0ic3QyIiBkPSJNMCA5aDIwdjdIMHoiLz4mI3hhOwk8cGF0aCBjbGFzcz0ic3QxIiBkPSJNMTggOWgydjdoLTJ6Ii8+JiN4YTsJPHBhdGggY2xhc3M9InN0MCIgZD0iTTE4IDE2bDItN2gtMnoiLz4mI3hhOwk8cGF0aCBjbGFzcz0ic3QxIiBkPSJNMCA5aDJ2N0gweiIvPiYjeGE7CTxnIGNsYXNzPSJzdDMiPiYjeGE7CQk8cGF0aCBkPSJNNCAxMmg2djFINHoiLz4mI3hhOwkJPHJlY3QgeD0iMTMiIHk9IjExIiB3aWR0aD0iMyIgaGVpZ2h0PSIzIiByeD0iMS41Ii8+JiN4YTsJPC9nPiYjeGE7PC9zdmc+;"
+  - id: gcp-cloud-run
+    name: "Cloud Run"
+    kind: node
+    vendor: gcp
+    role: serverless-compute
+    width: 64
+    height: 64
+    style: "editableCssRules=.*;sketch=0;html=1;verticalAlign=top;labelPosition=center;verticalLabelPosition=bottom;align=center;spacingTop=-6;fontSize=11;fontStyle=1;fontColor=#999999;shape=image;aspect=fixed;imageAspect=0;image=data:image/svg+xml,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnY9Imh0dHBzOi8vdmVjdGEuaW8vbmFubyIgd2lkdGg9IjM2NS40NjQ5OTY3NzA0MjQ5MyIgaGVpZ2h0PSIzNzkuMjIyOTk0NDYzNTc3OTUiIHZpZXdCb3g9IjAgMCA5Ni42OTU5OTkxNDU1MDc4MSAxMDAuMzM1OTk4NTM1MTU2MjUiPiYjeGE7PHN0eWxlIHR5cGU9InRleHQvY3NzIj4mI3hhOwkuc3Qwe2ZpbGw6IzQyODVmNDt9JiN4YTsJLnN0MXtmaWxsOiNhZWNiZmE7fSYjeGE7PC9zdHlsZT4mI3hhOwk8cGF0aCBjbGFzcz0ic3QwIiBkPSJNMjkuNzk0IDEwMC4zMzZMNDYuOTIgNTAuMTY4aDQ5Ljc3NnpNMCA5OS42NzFsMTIuOTc2LTQ5LjUwMkgyOS4yMkwxNi44OTcgOTIuMDU0eiIvPiYjeGE7CTxwYXRoIGNsYXNzPSJzdDEiIGQ9Ik0yOS43OTQgMEw0Ni45MiA1MC4xNjhoNDkuNzc2ek0wIC42NjZsMTIuOTc2IDQ5LjUwMkgyOS4yMkwxNi44OTcgOC4yODN6Ii8+JiN4YTs8L3N2Zz4=;"
+  - id: gcp-vertex-ai
+    name: "Vertex AI"
+    kind: node
+    vendor: gcp
+    role: llm-endpoint
+    width: 56
+    height: 64
+    style: "editableCssRules=.*;sketch=0;html=1;verticalAlign=top;labelPosition=center;verticalLabelPosition=bottom;align=center;spacingTop=-6;fontSize=11;fontStyle=1;fontColor=#999999;shape=image;aspect=fixed;imageAspect=0;image=data:image/svg+xml,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGlkPSJzdmc1IiB2ZXJzaW9uPSIxLjEiIHZpZXdCb3g9Ii0wLjAwMDAwNzYyOTM5NDUzMTI1IDAuMDAwMDAzODE0Njk3MjY1NjI1IDIzOS43MDgyNjcyMTE5MTQwNiAyNzQuODYzMzQyMjg1MTU2MjUiIGhlaWdodD0iMjc0Ljg2MzM0MjI4NTE1NjI1IiB3aWR0aD0iMjM5LjcwODI2NzIxMTkxNDA2Ij4mI3hhOwk8c3R5bGUgdHlwZT0idGV4dC9jc3MiPgkuc3Qwe2ZpbGw6I2I1Y2JmOTt9CS5zdDF7ZmlsbDojNzY5ZWY1O30JLnN0MntmaWxsOiM1OTg2ZjI7fQk8L3N0eWxlPgkmI3hhOyAgPGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTY2LjY4NjM2MSw2MC4yNTk3NjYpIiBpZD0ibGF5ZXIxIj4mI3hhOyAgICA8cGF0aCBjbGFzcz0ic3QwIiBkPSJtIDE1My4wODEyLDEwOS4wMzU2OCBjIDAsNi4xMjA0NyAtNC45NjE2MiwxMS4wODIwOSAtMTEuMDgyMDksMTEuMDgyMDkgLTYuMTIwNDcsMCAtMTEuMDgyMDgsLTQuOTYxNjIgLTExLjA4MjA4LC0xMS4wODIwOSAwLC02LjEyMDQ2IDQuOTYxNjIsLTExLjA4MjA4MiAxMS4wODIwOCwtMTEuMDgyMDg3IDYuMTIwNDcsLTEwZS03IDExLjA4MjA5LDQuOTYxNjE3IDExLjA4MjA5LDExLjA4MjA4NyB6IG0gMCwtOTIuNTEzMzgxIGMgMCw2LjEyMDQ2OSAtNC45NjE2MiwxMS4wODIwOSAtMTEuMDgyMDksMTEuMDgyMDg5IC02LjEyMDQ3LC01ZS02IC0xMS4wODIwOCwtNC45NjE2MjQgLTExLjA4MjA4LC0xMS4wODIwODkgMCwtNi4xMjA0NjUgNC45NjE2MSwtMTEuMDgyMDg0NiAxMS4wODIwOCwtMTEuMDgyMDg5NiA2LjEyMDQ3LC02ZS03IDExLjA4MjA5LDQuOTYxNjIwNiAxMS4wODIwOSwxMS4wODIwODk2IHogbSAwLC0zMi45MjE2ODMgYyAwLDYuMTIwNDY5IC00Ljk2MTYyLDExLjA4MjA5MDUgLTExLjA4MjA5LDExLjA4MjA4OTkgLTYuMTIwNDcsLTVlLTYgLTExLjA4MjA4LC00Ljk2MTYyMzkgLTExLjA4MjA4LC0xMS4wODIwODk5IDAsLTYuMTIwNDY1IDQuOTYxNjEsLTExLjA4MjA4NCAxMS4wODIwOCwtMTEuMDgyMDg5IDYuMTIwNDcsLTEwZS03IDExLjA4MjA5LDQuOTYxNjIgMTEuMDgyMDksMTEuMDgyMDg5IHogTSAxMDguNzQxODEsNzYuNzE4MDEgYyAwLDYuMTIwNDY5IC00Ljk2MTYyLDExLjA4MjA4OSAtMTEuMDgyMDg5LDExLjA4MjA4OSAtNi4xMjA0NjksMCAtMTEuMDgyMDg5LC00Ljk2MTYyIC0xMS4wODIwODksLTExLjA4MjA4OSAwLC02LjEyMDQ2OSA0Ljk2MTYyLC0xMS4wODIwODkgMTEuMDgyMDg5LC0xMS4wODIwODkgNi4xMjA0NjksMCAxMS4wODIwODksNC45NjE2MiAxMS4wODIwODksMTEuMDgyMDg5IHogbSAwLC0zMi42ODA2MjYgYyAwLDYuMTIwNDY5IC00Ljk2MTYyLDExLjA4MjA4OSAtMTEuMDgyMDg5LDExLjA4MjA4OSAtNi4xMjA0NjksMCAtMTEuMDgyMDg5LC00Ljk2MTYyIC0xMS4wODIwODksLTExLjA4MjA4OSAwLC02LjEyMDQ2OSA0Ljk2MTYyLC0xMS4wODIwODkgMTEuMDgyMDg5LC0xMS4wODIwODkgNi4xMjA0NjksMCAxMS4wODIwODksNC45NjE2MiAxMS4wODIwODksMTEuMDgyMDg5IHogbSAwLC0zMi42NzgyNDMgYyAwLDYuMTIwNDY5IC00Ljk2MTYyLDExLjA4MjA5IC0xMS4wODIwODksMTEuMDgyMDkgLTYuMTIwNDY5LDAgLTExLjA4MjA5LC00Ljk2MTYyMSAtMTEuMDgyMDg5LC0xMS4wODIwOSAwLC02LjEyMDQ2ODggNC45NjE2MiwtMTEuMDgyMDg5MDcgMTEuMDgyMDg5LC0xMS4wODIwODkwNyA2LjEyMDQ2OSwwIDExLjA4MjA4OSw0Ljk2MTYyMDI3IDExLjA4MjA4OSwxMS4wODIwODkwNyB6IE0gMTQyLDM3Ljc3OTI5NyBjIC01Ljc5ODk5LDAgLTEwLjUsNC43MDEwMSAtMTAuNSwxMC41IHYgMjguOTk0MTQgYyAwLDUuNzk4OTkgNC43MDEwMSwxMC41IDEwLjUsMTAuNSA1Ljc5ODk5LDAgMTAuNSwtNC43MDEwMSAxMC41LC0xMC41IHYgLTI4Ljk5NDE0IGMgMCwtNS43OTg5OSAtNC43MDEwMSwtMTAuNSAtMTAuNSwtMTAuNSB6IG0gLTguOWUtNCwxMC41MDAzNzcgViA3Ny4yNzM2OTEgTSA5Ny42NjAxNTYsLTYwLjI1OTc2NiBjIC01Ljc5ODk5LDAgLTEwLjUsNC43MDEwMSAtMTAuNSwxMC41IHYgMjguOTk0MTQxIGMgMCw1Ljc5ODk5IDQuNzAxMDEsMTAuNSAxMC41LDEwLjUgNS43OTg5OTQsMmUtNiAxMC41MDAwMDQsLTQuNzAxMDA5IDEwLjUwMDAwNCwtMTAuNSB2IC0yOC45OTQxNDEgYyAwLC01Ljc5ODk5MSAtNC43MDEwMSwtMTAuNTAwMDAyIC0xMC41MDAwMDQsLTEwLjUgeiBtIC00LjM1ZS00LDEwLjQ5OTc2NSB2IDI4Ljk5NDAxNyBNIDc1LjYzNDc2NiwxMDAuNDk4MDUgYyAtMi43NTQxOTEsMC40MTE0OCAtNS4yMzIxMTksMS45MDAyMSAtNi44ODg2NzIsNC4xMzg2NyAtMy40NDg4NzQsNC42NjE1NyAtMi40NjYwMjQsMTEuMjM2MzUgMi4xOTUzMTIsMTQuNjg1NTUgbCA5NC4yMzgyODQsNjkuNzQ2MDkgMTIuNzg2MDQsLTE2LjY2NjU5IC05NC41MzIxMzYsLTY5Ljk1ODQxIGMgLTIuMjM4Njk5LC0xLjY1NzE2IC01LjA0NDEwMSwtMi4zNTY5MyAtNy43OTg4MjgsLTEuOTQ1MzEgeiIvPiYjeGE7ICAgIDxwYXRoIGNsYXNzPSJzdDEiIGQ9Im0gMTk3LjM5Mjc2LDE0MS45NzM2NiBjIDAsNi4xMjA0NyAtNC45NjE2MiwxMS4wODIwOSAtMTEuMDgyMDksMTEuMDgyMDkgLTYuMTIwNDcsMCAtMTEuMDgyMDksLTQuOTYxNjIgLTExLjA4MjA5LC0xMS4wODIwOSAwLC02LjEyMDQ3IDQuOTYxNjIsLTExLjA4MjA5IDExLjA4MjA5LC0xMS4wODIwOSA2LjEyMDQ3LDAgMTEuMDgyMDksNC45NjE2MiAxMS4wODIwOSwxMS4wODIwOSB6IG0gMCwtOTIuNzI1NTg2IGMgMCw2LjEyMDQ2OSAtNC45NjE2MiwxMS4wODIwOSAtMTEuMDgyMDksMTEuMDgyMDg5IC02LjEyMDQ3LDFlLTYgLTExLjA4MjA5LC00Ljk2MTYyIC0xMS4wODIwOSwtMTEuMDgyMDg5IDAsLTYuMTIwNDcgNC45NjE2MiwtMTEuMDgyMDkxIDExLjA4MjA5LC0xMS4wODIwOSA2LjEyMDQ3LC0xZS02IDExLjA4MjA5LDQuOTYxNjIgMTEuMDgyMDksMTEuMDgyMDkgeiBtIDAsLTMyLjg1NDQ1OCBjIDAsNi4xMjA0NjkgLTQuOTYxNjIsMTEuMDgyMDkgLTExLjA4MjA5LDExLjA4MjA4OSAtNi4xMjA0NywxMGUtNyAtMTEuMDgyMDksLTQuOTYxNjIgLTExLjA4MjA5LC0xMS4wODIwODkgMCwtNi4xMjA0NjkgNC45NjE2MiwtMTEuMDgyMDkwMyAxMS4wODIwOSwtMTEuMDgyMDg5NyA2LjEyMDQ3LC02ZS03IDExLjA4MjA5LDQuOTYxNjIwNyAxMS4wODIwOSwxMS4wODIwODk3IHogbSAxMDAuMDI5MTEsODQuMDA2Nzc0IGMgLTIuNzU1MTcsLTAuNDA1MDA0IC01LjU1ODM4LDAuMzAxMDcgLTcuNzkyOTYsMS45NjI4OSBsIC05NC43NDYxLDcwLjQzNzUgMTIuNTI5MywxNi44NTM1MiA5NC43NDYwOSwtNzAuNDM3NSBjIDQuNjU0MTIsLTMuNDU5NzggNS42MjIxNSwtMTAuMDM3NDggMi4xNjIxMSwtMTQuNjkxNDEgLTEuNjYxMzYsLTIuMjM1NTMgLTQuMTQyODcsLTMuNzE5MzcgLTYuODk4NDQsLTQuMTI1IHogTSAxODYuMzEwNTUsNzAuODY3MTg3IGMgLTUuNzk4OTksMCAtMTAuNSw0LjcwMTAxIC0xMC41LDEwLjUgdiAyOC45OTQxNDMgYyAwLDUuNzk4OTkgNC43MDEwMSwxMC41IDEwLjUsMTAuNSA1Ljc5ODk5LDAgMTAuNSwtNC43MDEwMSAxMC41LC0xMC41IFYgODEuMzY3MTg3IGMgMCwtNS43OTg5OSAtNC43MDEwMSwtMTAuNSAtMTAuNSwtMTAuNSB6IG0gMS4yZS00LDEwLjUwMDgyNyB2IDI4Ljk5NDAxNiIvPiYjeGE7ICAgIDxwYXRoIGNsYXNzPSJzdDIiIGQ9Im0gMTg2LjM0NTcsMTcwLjY4MTY0IGMgLTEyLjA0NTcsMCAtMjEuOTYwOTMsOS45MTUyNCAtMjEuOTYwOTMsMjEuOTYwOTQgMCwxMi4wNDU3IDkuOTE1MjMsMjEuOTYwOTQgMjEuOTYwOTMsMjEuOTYwOTQgMTIuMDQ1NywwIDIxLjk2MDk0LC05LjkxNTI0IDIxLjk2MDk0LC0yMS45NjA5NCAwLC0xMi4wNDU3IC05LjkxNTI0LC0yMS45NjA5NCAtMjEuOTYwOTQsLTIxLjk2MDk0IHogbSAwLDE0IGMgNC40Nzk1NSwwIDcuOTYwOTQsMy40ODEzOSA3Ljk2MDk0LDcuOTYwOTQgMCw0LjQ3OTU1IC0zLjQ4MTM5LDcuOTYwOTQgLTcuOTYwOTQsNy45NjA5NCAtNC40Nzk1NCwwIC03Ljk2MDkzLC0zLjQ4MTM5IC03Ljk2MDkzLC03Ljk2MDk0IDAsLTQuNDc5NTUgMy40ODEzOSwtNy45NjA5NCA3Ljk2MDkzLC03Ljk2MDk0IHogTSAyODYuMTYxMzcsNzYuNzkxMDA4IEEgMTEuMDgyMDg5LDExLjA4MjA4OSAwIDAgMSAyNzUuMDc5MjgsODcuODczMDk3IDExLjA4MjA4OSwxMS4wODIwODkgMCAwIDEgMjYzLjk5NzIsNzYuNzkxMDA4IDExLjA4MjA4OSwxMS4wODIwODkgMCAwIDEgMjc1LjA3OTI4LDY1LjcwODkxOSAxMS4wODIwODksMTEuMDgyMDg5IDAgMCAxIDI4Ni4xNjEzNyw3Ni43OTEwMDggWiBtIDAsLTMzLjE0NTQzNSBhIDExLjA4MjA4OSwxMS4wODIwODkgMCAwIDEgLTExLjA4MjA5LDExLjA4MjA4OSAxMS4wODIwODksMTEuMDgyMDg5IDAgMCAxIC0xMS4wODIwOCwtMTEuMDgyMDg5IDExLjA4MjA4OSwxMS4wODIwODkgMCAwIDEgMTEuMDgyMDgsLTExLjA4MjA5IDExLjA4MjA4OSwxMS4wODIwODkgMCAwIDEgMTEuMDgyMDksMTEuMDgyMDkgeiBtIDAsLTkyLjQ2ODIyNCBhIDExLjA4MjA4OSwxMS4wODIwODkgMCAwIDEgLTExLjA4MjA5LDExLjA4MjA5IDExLjA4MjA4OSwxMS4wODIwODkgMCAwIDEgLTExLjA4MjA4LC0xMS4wODIwOSAxMS4wODIwODksMTEuMDgyMDg5IDAgMCAxIDExLjA4MjA4LC0xMS4wODIwODkgMTEuMDgyMDg5LDExLjA4MjA4OSAwIDAgMSAxMS4wODIwOSwxMS4wODIwODkgeiBtIC00NC4yMTM2MiwzMi41NTc3MTYgYSAxMS4wODIwODksMTEuMDgyMDg5IDAgMCAxIC0xMS4wODIwOSwxMS4wODIwODk5IDExLjA4MjA4OSwxMS4wODIwODkgMCAwIDEgLTExLjA4MjA5LC0xMS4wODIwODk5IDExLjA4MjA4OSwxMS4wODIwODkgMCAwIDEgMTEuMDgyMDksLTExLjA4MjA4OSAxMS4wODIwODksMTEuMDgyMDg5IDAgMCAxIDExLjA4MjA5LDExLjA4MjA4OSB6IG0gMCw5Mi41MzU0NDMgYSAxMS4wODIwODksMTEuMDgyMDg5IDAgMCAxIC0xMS4wODIwOSwxMS4wODIwODkgMTEuMDgyMDg5LDExLjA4MjA4OSAwIDAgMSAtMTEuMDgyMDksLTExLjA4MjA4OSAxMS4wODIwODksMTEuMDgyMDg5IDAgMCAxIDExLjA4MjA5LC0xMS4wODIwOSAxMS4wODIwODksMTEuMDgyMDg5IDAgMCAxIDExLjA4MjA5LDExLjA4MjA5IHogbSAwLDMyLjg4MjMxMiBhIDExLjA4MjA4OSwxMS4wODIwODkgMCAwIDEgLTExLjA4MjA5LDExLjA4MjA5IDExLjA4MjA4OSwxMS4wODIwODkgMCAwIDEgLTExLjA4MjA5LC0xMS4wODIwOSAxMS4wODIwODksMTEuMDgyMDg5IDAgMCAxIDExLjA4MjA5LC0xMS4wODIwOTMgMTEuMDgyMDg5LDExLjA4MjA4OSAwIDAgMSAxMS4wODIwOSwxMS4wODIwOTMgeiBtIDMzLjEzMjMzLC0xMzYuNTg4MzY3IGEgMTAuNSwxMC41IDAgMCAwIC0xMC41LDEwLjUgdiAyOC45OTQxNDEgYSAxMC41LDEwLjUgMCAwIDAgMTAuNSwxMC41IDEwLjUsMTAuNSAwIDAgMCAxMC41LC0xMC41IHYgLTI4Ljk5NDE0MSBhIDEwLjUsMTAuNSAwIDAgMCAtMTAuNSwtMTAuNSB6IG0gLThlLTQsMTAuNTAwNzU5IFYgMTIuMDU5MjI5IE0gMjMwLjg2NTIzLDUuMjQwMjM0NCBhIDEwLjUsMTAuNSAwIDAgMCAtMTAuNSwxMC40OTk5OTk2IHYgMjguOTk0MTQxIGEgMTAuNSwxMC41IDAgMCAwIDEwLjUsMTAuNSAxMC41LDEwLjUgMCAwIDAgMTAuNSwtMTAuNSBWIDE1Ljc0MDIzNCBhIDEwLjUsMTAuNSAwIDAgMCAtMTAuNSwtMTAuNDk5OTk5NiB6IG0gNC4yZS00LDEwLjQ5OTQzMDYgdiAyOC45OTQwMTciLz4mI3hhOyAgPC9nPiYjeGE7PC9zdmc+;"
+  - id: gcp-project
+    name: "Project"
+    kind: group
+    vendor: gcp
+    role: cloud-account
+    style: "rounded=0;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;pointerEvents=0;fillColor=none;strokeColor=#4285F4;dashed=0;fontColor=#4285F4;fontStyle=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontSize=12;"
+  - id: user
+    name: "User"
+    kind: node
+    vendor: generic
+    role: actor
+    width: 32
+    height: 64
+    style: "shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;fillColor=#dae8fc;strokeColor=#6c8ebf;"
+  - id: generic-service
+    name: "Service"
+    kind: node
+    vendor: generic
+    role: service
+    width: 120
+    height: 60
+    style: "rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;"
+  - id: generic-database
+    name: "Database"
+    kind: node
+    vendor: generic
+    role: relational-database
+    width: 80
+    height: 80
+    style: "shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#dae8fc;strokeColor=#6c8ebf;"
+  - id: generic-queue
+    name: "Queue"
+    kind: node
+    vendor: generic
+    role: messaging
+    width: 120
+    height: 60
+    style: "shape=mxgraph.flowchart.direct_data;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;"
+  - id: external-system
+    name: "External system"
+    kind: node
+    vendor: generic
+    role: external-system
+    width: 120
+    height: 60
+    style: "rounded=0;whiteSpace=wrap;html=1;dashed=1;fillColor=#f5f5f5;strokeColor=#666666;fontColor=#333333;"
+  - id: generic-container
+    name: "Group"
+    kind: group
+    vendor: generic
+    role: container
+    style: "rounded=1;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;pointerEvents=0;absoluteArcSize=1;arcSize=12;fillColor=#F7F9FC;strokeColor=#A3B1C6;dashed=0;fontColor=#3B4A5E;fontStyle=1;verticalAlign=top;align=left;spacingLeft=10;spacingTop=4;fontSize=12;"
