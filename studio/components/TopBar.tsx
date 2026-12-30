@@ -1,0 +1,54 @@
+import { FileCode2, Save } from "lucide-react";
+import type { StudioState } from "../controller.js";
+import { ProblemsPopover } from "./ProblemsPopover.js";
+
+interface Props {
+  specPath: string;
+  state: Readonly<StudioState>;
+  specOpen: boolean;
+  onToggleSpec(): void;
+  onSave(): void;
+  onOpenAt(line: number, column?: number): void;
+}
+
+export function TopBar({ specPath, state, specOpen, onToggleSpec, onSave, onOpenAt }: Props) {
+  return (
+    <header className="flex h-12 shrink-0 items-center gap-3 bg-white px-4">
+      <span className="text-[15px] font-semibold tracking-tight">archsmith</span>
+      <span className="h-4 w-px bg-rule" aria-hidden="true" />
+      <span className="min-w-0 truncate text-sm text-graphite" title={specPath}>
+        {specPath}
+      </span>
+      {state.dirty && (
+        <span className="flex shrink-0 items-center gap-1.5 text-xs text-graphite">
+          <span className="size-1.5 rounded-full bg-amber" aria-hidden="true" />
+          Unsaved
+        </span>
+      )}
+      <div className="ml-auto flex shrink-0 items-center gap-2">
+        <ProblemsPopover specPath={specPath} diagnostics={state.diagnostics} onOpenAt={onOpenAt} />
+        <button
+          type="button"
+          onClick={onToggleSpec}
+          aria-pressed={specOpen}
+          className={`flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-cobalt ${
+            specOpen ? "bg-ink text-white" : "text-ink hover:bg-paper"
+          }`}
+        >
+          <FileCode2 className="size-4" aria-hidden="true" />
+          Spec
+        </button>
+        <button
+          type="button"
+          onClick={onSave}
+          disabled={state.saving || state.turnRunning}
+          className="flex h-8 items-center gap-1.5 rounded-md border border-rule px-2.5 text-sm hover:bg-paper disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-cobalt"
+          title="Save (⌘S)"
+        >
+          <Save className="size-4" aria-hidden="true" />
+          {state.saving ? "Saving…" : "Save"}
+        </button>
+      </div>
+    </header>
+  );
+}
