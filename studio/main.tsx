@@ -1,12 +1,33 @@
 import { createRoot } from "react-dom/client";
-import { renderSpec, type CatalogSource } from "../src/index.js";
-import { fetchSpec, fetchState, type ServerState, loadChat, resetChat, saveSpec, sendTurn, setChatModel, stopTurn, subscribe } from "./api.js";
+import { loadCatalog, parseSpec, renderSpec, specElements, type CatalogSource } from "../src/index.js";
+import {
+  decideLessons,
+  deleteFeedback,
+  diagramKey,
+  feedbackSpec,
+  fetchSpec,
+  fetchState,
+  listFeedback,
+  loadChat,
+  loadLessons,
+  proposeLessons,
+  resetChat,
+  saveFeedback,
+  saveLessons,
+  saveSpec,
+  sendTurn,
+  setChatModel,
+  stopTurn,
+  subscribe,
+  type ServerState,
+} from "./api.js";
 import { App, type Studio } from "./components/App.js";
 import { ChatController, type ChatState } from "./chat-controller.js";
 import { SpecEditor } from "./codemirror.js";
 import { StudioController, type StudioState } from "./controller.js";
 import { DrawioEmbed } from "./drawio-embed.js";
 import { EXAMPLE_SPEC } from "./example.js";
+import { FeedbackController, type FeedbackState } from "./feedback-controller.js";
 import { Store } from "./store.js";
 
 /** Catalog sources whose icon files come from the server, which read them from disk. */
@@ -73,6 +94,26 @@ async function start(root: HTMLElement): Promise<void> {
     onChange: (state) => chatStore.set(state),
   });
 
+  const feedbackStore = new Store<FeedbackState>({} as FeedbackState);
+  const feedback = new FeedbackController({
+    list: listFeedback,
+    save: saveFeedback,
+    remove: deleteFeedback,
+    loadLessons,
+    saveLessons,
+    propose: proposeLessons,
+    decide: decideLessons,
+    diagramKey,
+    onChange: (state) => feedbackStore.set(state),
+  });
+  feedbackStore.set(feedback.state);
+  const elementsOf = (text: string) => {
+    const catalog = loadCatalog(catalogs);
+    if (!catalog.ok) return [];
+    const spec = parseSpec(text, catalog.value, specPath);
+    return spec.ok ? specElements(spec.value) : [];
+  };
+
   const embed = new DrawioEmbed(() => document.querySelector<HTMLIFrameElement>("#preview")?.contentWindow);
   window.addEventListener("message", (e) => embed.handleMessage({ origin: e.origin, data: e.data }));
   window.addEventListener("keydown", (e) => {
@@ -96,9 +137,23 @@ async function start(root: HTMLElement): Promise<void> {
     connection: (connected) => connection.set({ connected }),
   });
 
-  const studio: Studio = { specPath, controller, chat, editor, embed, studioStore, chatStore, connection };
+  const studio: Studio = {
+    specPath,
+    controller,
+    chat,
+    feedback,
+    editor,
+    embed,
+    studioStore,
+    chatStore,
+    feedbackStore,
+    connection,
+    loadSpec: feedbackSpec,
+    elementsOf,
+  };
   createRoot(root).render(<App studio={studio} />);
   void chat.restore().catch(() => undefined);
+  void feedback.load();
   await controller.renderNow();
 }
 

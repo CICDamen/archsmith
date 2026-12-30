@@ -6,9 +6,10 @@ import { loadCatalog, type CatalogEntry, type CatalogFilter } from "../catalog/c
 import { searchCatalog, type SearchOptions } from "../catalog/search.js";
 import { formatDiagnostic, type Diagnostic } from "../diagnostics.js";
 import { renderSpec } from "../index.js";
-import { AgentSdkChatModel } from "./agent-chat.js";
+import { AgentSdkChatModel, AgentSdkLessonProposer } from "./agent-chat.js";
 import { SdkChatModel, type ChatModel } from "./chat.js";
 import { readCatalogs, readText, writeAtomic } from "./files.js";
+import { SdkLessonProposer, type LessonProposer } from "./lessons.js";
 import { startStudioServer, type StudioServer } from "./studio-server.js";
 
 /** The bundled studio page, next to the built CLI (dist/cli -> dist/studio). */
@@ -129,6 +130,8 @@ export interface StudioDeps {
   onListening?: (url: string) => void;
   /** The backend behind the chat; by default Claude (see defaultChatModel). */
   chatModel?: ChatModel;
+  /** The backend behind "Learn from feedback"; by default the chat's (see defaultLessonProposer). */
+  lessonProposer?: LessonProposer;
 }
 
 /** Opens a URL with the platform's opener; a failure only prints a note, since the URL is already shown. */
@@ -163,7 +166,7 @@ function untilSignal(): Promise<void> {
 
 export async function runStudio(
   specFile: string,
-  opts: { catalog: string[]; port: string | number; open: boolean },
+  opts: { catalog: string[]; port: string | number; open: boolean; feedbackDir?: string },
   io: Io,
   deps: StudioDeps = {},
 ): Promise<number> {
@@ -179,6 +182,10 @@ export async function runStudio(
   if (!existsSync(specDir) || !statSync(specDir).isDirectory()) {
     errors.push({ path: "", source: specFile, message: `the spec's directory ${specDir} does not exist` });
   }
+  const feedbackDir = resolve(opts.feedbackDir ?? join(specDir, ".archsmith"));
+  if (existsSync(feedbackDir) && !statSync(feedbackDir).isDirectory()) {
+    errors.push({ path: "", source: opts.feedbackDir ?? feedbackDir, message: "the feedback directory is a file; give a directory with --feedback-dir" });
+  }
   if (errors.length > 0) return report(io, errors);
 
   const chatModel = deps.chatModel ?? defaultChatModel(process.env);
@@ -191,6 +198,8 @@ export async function runStudio(
       assetsDir: STUDIO_ASSETS,
       chatModel,
       chatModelId: process.env.ARCHSMITH_MODEL,
+      feedbackDir,
+      lessonProposer: deps.lessonProposer ?? defaultLessonProposer(process.env),
     });
   } catch (e) {
     const err = e as NodeJS.ErrnoException;
@@ -216,4 +225,9 @@ export async function runStudio(
  */
 export function defaultChatModel(env: NodeJS.ProcessEnv): ChatModel {
   return env.CLAUDE_CODE_OAUTH_TOKEN ? new AgentSdkChatModel({ env }) : new SdkChatModel();
+}
+
+/** "Learn from feedback" runs on the same backend as the chat. */
+export function defaultLessonProposer(env: NodeJS.ProcessEnv): LessonProposer {
+  return env.CLAUDE_CODE_OAUTH_TOKEN ? new AgentSdkLessonProposer({ env }) : new SdkLessonProposer();
 }

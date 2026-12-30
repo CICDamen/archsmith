@@ -36,6 +36,8 @@ export interface StudioState {
   diagnostics: Diagnostic[];
   /** The last document that rendered, shown while the spec has errors. */
   xml: string | null;
+  /** The spec text `xml` was rendered from. */
+  renderedText: string | null;
   saving: boolean;
   /** A save or load failure to show the user. */
   error: string | null;
@@ -69,6 +71,7 @@ export class StudioController {
       conflict: null,
       diagnostics: [],
       xml: null,
+      renderedText: null,
       saving: false,
       error: null,
       turnRunning: false,
@@ -79,12 +82,14 @@ export class StudioController {
   async renderNow(): Promise<void> {
     this.cancelTimer();
     const seq = ++this.renderSeq;
-    const res = await this.deps.render(this.state.text);
+    const text = this.state.text;
+    const res = await this.deps.render(text);
     // A slower, older render must not replace a newer result already shown.
     if (seq < this.shownSeq) return;
     this.shownSeq = seq;
     if (res.ok) {
       this.state.xml = res.value;
+      this.state.renderedText = text;
       this.state.diagnostics = [];
     } else {
       this.state.diagnostics = res.diagnostics;

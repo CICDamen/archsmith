@@ -36,7 +36,8 @@ program
   .option("--catalog <file>", "add a catalog file; repeat to add several, later files win", collect, [] as string[])
   .option("-p, --port <number>", "port to serve the studio on", "4321")
   .option("--no-open", "don't open the studio in a browser")
-  .action(async (specFile: string, opts: { catalog: string[]; port: string; open: boolean }) => {
+  .option("--feedback-dir <dir>", "where ratings and lessons are kept (default: .archsmith next to the spec)")
+  .action(async (specFile: string, opts: { catalog: string[]; port: string; open: boolean; feedbackDir?: string }) => {
     process.exitCode = await runStudio(specFile, opts, io);
   });
 

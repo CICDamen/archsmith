@@ -1,6 +1,8 @@
-import { FileCode2, Save } from "lucide-react";
+import { FileCode2, MessageSquareHeart, Save } from "lucide-react";
 import type { StudioState } from "../controller.js";
+import type { Rating } from "../feedback-controller.js";
 import { ProblemsPopover } from "./ProblemsPopover.js";
+import { RatingButtons } from "./RatingButtons.js";
 
 interface Props {
   specPath: string;
@@ -9,9 +11,16 @@ interface Props {
   onToggleSpec(): void;
   onSave(): void;
   onOpenAt(line: number, column?: number): void;
+  /** The rating saved for the diagram shown. */
+  rating: Rating | undefined;
+  /** False until a diagram has rendered. */
+  canRate: boolean;
+  onRate(rating: Rating): void;
+  feedbackOpen: boolean;
+  onToggleFeedback(): void;
 }
 
-export function TopBar({ specPath, state, specOpen, onToggleSpec, onSave, onOpenAt }: Props) {
+export function TopBar({ specPath, state, specOpen, onToggleSpec, onSave, onOpenAt, rating, canRate, onRate, feedbackOpen, onToggleFeedback }: Props) {
   return (
     <header className="flex h-12 shrink-0 items-center gap-3 bg-white px-4">
       <span className="text-[15px] font-semibold tracking-tight">archsmith</span>
@@ -27,6 +36,23 @@ export function TopBar({ specPath, state, specOpen, onToggleSpec, onSave, onOpen
       )}
       <div className="ml-auto flex shrink-0 items-center gap-2">
         <ProblemsPopover specPath={specPath} diagnostics={state.diagnostics} onOpenAt={onOpenAt} />
+        <RatingButtons
+          current={rating}
+          subject={state.diagnostics.length > 0 ? "the last diagram that rendered" : "this diagram"}
+          disabled={!canRate}
+          onRate={onRate}
+        />
+        <button
+          type="button"
+          onClick={onToggleFeedback}
+          aria-pressed={feedbackOpen}
+          className={`flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-cobalt ${
+            feedbackOpen ? "bg-ink text-white" : "text-ink hover:bg-paper"
+          }`}
+        >
+          <MessageSquareHeart className="size-4" aria-hidden="true" />
+          Feedback
+        </button>
         <button
           type="button"
           onClick={onToggleSpec}

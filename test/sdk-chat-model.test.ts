@@ -1,7 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, test } from "vitest";
 import { CHAT_MODELS } from "../src/cli/chat-models.js";
-import { SdkChatModel } from "../src/cli/chat.js";
+import { lessonsBlock, SdkChatModel, SYSTEM_PROMPT } from "../src/cli/chat.js";
 
 /** A client whose tool runner records its request and ends at once. */
 function recordingClient() {
@@ -19,11 +19,12 @@ function recordingClient() {
   return { client: client as unknown as Anthropic, requests };
 }
 
-async function requestFor(id: string) {
+async function requestFor(id: string, lessons = "") {
   const { client, requests } = recordingClient();
   await new SdkChatModel({ client }).runTurn({
     message: "hi",
     model: CHAT_MODELS.find((m) => m.id === id)!,
+    lessons,
     history: [{ role: "user", content: "hi" }],
     tools: [],
     signal: new AbortController().signal,
@@ -50,5 +51,21 @@ describe("SdkChatModel request per model", () => {
   test("Fable 5.2 runs at high effort", async () => {
     const req = await requestFor("claude-fable-5-2");
     expect(req).toMatchObject({ model: "claude-fable-5-2", output_config: { effort: "high" }, fallbacks: "default" });
+  });
+});
+
+describe("SdkChatModel lessons", () => {
+  test("without lessons there is one cached system block", async () => {
+    const req = await requestFor("claude-opus-5-6");
+    expect(req.system).toEqual([{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }]);
+  });
+
+  test("lessons follow as a second block, leaving the first unchanged", async () => {
+    const req = await requestFor("claude-opus-5-6", "- Keep ids stable\n");
+    expect(req.system).toEqual([
+      { type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } },
+      { type: "text", text: lessonsBlock("- Keep ids stable"), cache_control: { type: "ephemeral" } },
+    ]);
+    expect(lessonsBlock("  \n")).toBeUndefined();
   });
 });

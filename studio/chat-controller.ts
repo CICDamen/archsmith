@@ -10,6 +10,10 @@ export interface ChatMessage {
   /** The id of the model that wrote an assistant reply. */
   model?: string;
   error?: { kind: ChatErrorKind; message: string };
+  /** Identifies a finished turn on the server, so its reply can be rated. */
+  turnId?: string;
+  /** The rating saved for the turn. */
+  rating?: "good" | "bad";
 }
 
 /** A model the chat can run on, as the menu shows it. */
@@ -31,8 +35,8 @@ export type ChatEvent =
   | { type: "text"; text: string }
   | { type: "tool"; name: string; label: string }
   | { type: "spec"; text: string }
-  | { type: "done"; stopReason: string }
-  | { type: "error"; kind: ChatErrorKind; message: string };
+  | { type: "done"; stopReason: string; turnId?: string }
+  | { type: "error"; kind: ChatErrorKind; message: string; turnId?: string };
 
 export interface ChatState {
   messages: ChatMessage[];
@@ -155,8 +159,14 @@ export class ChatController {
           else if (event.type === "spec") this.deps.onSpec(event.text, turn);
           else if (event.type === "error") {
             finished = true;
-            update((m) => (m.error = { kind: event.kind, message: event.message }));
-          } else if (event.type === "done") finished = true;
+            update((m) => {
+              m.error = { kind: event.kind, message: event.message };
+              if (event.turnId) m.turnId = event.turnId;
+            });
+          } else if (event.type === "done") {
+            finished = true;
+            if (event.turnId) update((m) => (m.turnId = event.turnId));
+          }
         }
       }
       if (!finished) update((m) => (m.error = { kind: "network", message: "The connection to the studio ended before the reply finished." }));
