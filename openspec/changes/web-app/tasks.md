@@ -19,8 +19,8 @@
 
 ## 4. Page logic
 
-- [ ] 4.1 Implement `studio/chat-controller.ts` (display messages, running state, event-stream parsing, `spec` callbacks, stop, new chat, restore from `GET /api/chat`), and verify with unit tests over recorded event streams, including split chunks, an error event and a stopped turn
-- [ ] 4.2 Add the turn behaviour to the studio wiring: hold disk-change events while a turn runs and replay them after, and treat chat edits as edits for dirty state and redraws. Verify with controller-level tests that a disk change during a turn becomes a conflict after it, and that chat edits mark the spec dirty without saving
+- [x] 4.1 Implement `studio/chat-controller.ts` (display messages, running state, event-stream parsing, `spec` callbacks, stop, new chat, restore from `GET /api/chat`), and verify with unit tests over recorded event streams, including split chunks, an error event and a stopped turn
+- [x] 4.2 Add the turn behaviour to the studio wiring: hold disk-change events while a turn runs and replay them after, and treat chat edits as edits for dirty state and redraws. Verify with controller-level tests that a disk change during a turn becomes a conflict after it, and that chat edits mark the spec dirty without saving
 
 ## 5. React page
 

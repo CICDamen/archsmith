@@ -155,6 +155,47 @@ describe("studio controller", () => {
     expect(controller.state.dirty).toBe(false);
   });
 
+  test("a disk change during a chat turn waits, then becomes a conflict under the turn's edits", async () => {
+    const { controller, disk, saves } = setup();
+    controller.beginTurn();
+    expect(controller.state.turnRunning).toBe(true);
+    controller.edit("a+chat");
+    disk.text = "theirs";
+    disk.version = "v2";
+    await controller.diskChanged("v2");
+    expect(controller.state.conflict).toBeNull();
+    expect(controller.state.text).toBe("a+chat");
+    await controller.endTurn();
+    expect(controller.state.conflict).toEqual({ version: "v2" });
+    expect(controller.state.text).toBe("a+chat");
+    expect(saves).toEqual([]);
+  });
+
+  test("chat edits mark the spec dirty and redraw, without saving", async () => {
+    const { controller, renders, saves } = setup();
+    controller.beginTurn();
+    controller.edit("a1");
+    controller.edit("a2");
+    await vi.advanceTimersByTimeAsync(400);
+    await controller.endTurn();
+    expect(controller.state.dirty).toBe(true);
+    expect(renders).toEqual(["a2"]);
+    expect(controller.state.xml).toBe("xml:a2");
+    expect(saves).toEqual([]);
+  });
+
+  test("a disk change during a turn with no edits reloads once the turn ends", async () => {
+    const { controller, disk } = setup();
+    controller.beginTurn();
+    disk.text = "theirs";
+    disk.version = "v2";
+    await controller.diskChanged("v2");
+    await controller.reloadFromDisk();
+    expect(controller.state.text).toBe("a");
+    await controller.endTurn();
+    expect(controller.state.text).toBe("theirs");
+  });
+
   test("a missing file starts with the example and is created on first save", async () => {
     const { controller, disk, saves } = setup({ text: null, version: MISSING_VERSION });
     expect(controller.state.text).toBe("example");
