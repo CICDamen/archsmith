@@ -7,7 +7,7 @@ import type { Diagnostic, Result } from "../src/diagnostics.js";
 import { renderSpec } from "../src/index.js";
 import { MISSING_VERSION, StudioController, type ControllerDeps, type DiskSpec, type SaveResult } from "../studio/controller.js";
 import { DRAWIO_ORIGIN, DrawioEmbed } from "../studio/drawio-embed.js";
-import { EXAMPLE_SPEC } from "../studio/example.js";
+import { EXAMPLE_SPEC } from "../src/spec/example.js";
 
 const ROOT = join(import.meta.dirname, "..");
 const run = promisify(execFile);

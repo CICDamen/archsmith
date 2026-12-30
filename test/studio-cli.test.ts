@@ -58,8 +58,8 @@ describe("archsmith studio", () => {
     writeFileSync(join(dir, "spec.arch.yaml"), SPEC);
     const run = studio(["spec.arch.yaml", "--no-open", "--port", "0"]);
     const url = await waitForUrl(run);
-    expect(await (await fetch(`${url}api/chat`)).json()).toMatchObject({ messages: [], running: false, currentModel: "claude-opus-5-6" });
-    const res = await fetch(`${url}api/chat`, {
+    expect(await (await fetch(`${url}api/diagrams/spec.arch.yaml/chat`)).json()).toMatchObject({ messages: [], running: false, currentModel: "claude-opus-5-6" });
+    const res = await fetch(`${url}api/diagrams/spec.arch.yaml/chat`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ message: "add a queue", specText: SPEC }),
@@ -78,7 +78,7 @@ describe("archsmith studio", () => {
     writeFileSync(join(dir, "spec.arch.yaml"), SPEC);
     const run = studio(["spec.arch.yaml", "--no-open", "--port", "0"]);
     const url = await waitForUrl(run);
-    const state = (await (await fetch(`${url}api/state`)).json()) as { spec: { text: string; path: string } };
+    const state = (await (await fetch(`${url}api/diagrams/spec.arch.yaml/state`)).json()) as { spec: { text: string; path: string } };
     expect(state.spec.text).toBe(SPEC);
     expect(state.spec.path).toBe("spec.arch.yaml");
     expect((await fetch(url)).status).toBe(200);

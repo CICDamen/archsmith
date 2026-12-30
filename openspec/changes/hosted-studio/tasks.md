@@ -2,12 +2,12 @@
 
 ## 1. Workspace on the server
 
-- [ ] 1.1 Add the workspace model (design §1): single-file and directory modes, diagram listing with title and mtime, name checks and slugging. Verify with `test/workspace.test.ts`: the listing scenario (ignores `notes.md`, dotfiles and subfolders), the `../secrets.arch.yaml` refusal, "Checkout flow" → `checkout-flow.arch.yaml`, and a name with no letters or digits refused.
-- [ ] 1.2 Move spec state and chat into per-diagram entries created on demand, with one turn lock for the whole server (design §3). Scope the spec and chat routes to `/api/diagrams/:name/…` and add `GET/POST /api/diagrams` and `DELETE /api/diagrams/:name` (design §2). Verify:
+- [x] 1.1 Add the workspace model (design §1): single-file and directory modes, diagram listing with title and mtime, name checks and slugging. Verify with `test/workspace.test.ts`: the listing scenario (ignores `notes.md`, dotfiles and subfolders), the `../secrets.arch.yaml` refusal, "Checkout flow" → `checkout-flow.arch.yaml`, and a name with no letters or digits refused.
+- [x] 1.2 Move spec state and chat into per-diagram entries created on demand, with one turn lock for the whole server (design §3). Scope the spec and chat routes to `/api/diagrams/:name/…` and add `GET/POST /api/diagrams` and `DELETE /api/diagrams/:name` (design §2). Verify:
   - Update `test/studio-server.test.ts` and `test/studio-chat.test.ts` to the scoped routes, in single-file mode.
   - Add workspace cases: create (and 409 on an existing name); delete removing the file and chat; 405 for create and delete in single-file mode; 404 for unknown and path names; a turn on one diagram making a turn on another answer 409 with the busy diagram's name.
-- [ ] 1.3 Watch the workspace directory with a debounced rescan that broadcasts `diagrams` and `spec { diagram, version }` (design §4). Verify with server tests: a file written into the workspace shows in `GET /api/diagrams` and sends `diagrams`, and an external edit sends `spec` for that diagram only.
-- [ ] 1.4 Keep one feedback store for the workspace (design §6): diagram ratings take `diagram`, turn ratings find their turn across sessions, and `specFile` names the diagram's file. Verify with `test/studio-feedback.test.ts` workspace cases: a lesson reaches a turn on another diagram, and a rating keeps its snapshots after its diagram is deleted. Re-run the golden `.drawio` identity test unchanged.
+- [x] 1.3 Watch the workspace directory with a debounced rescan that broadcasts `diagrams` and `spec { diagram, version }` (design §4). Verify with server tests: a file written into the workspace shows in `GET /api/diagrams` and sends `diagrams`, and an external edit sends `spec` for that diagram only.
+- [x] 1.4 Keep one feedback store for the workspace (design §6): diagram ratings take `diagram`, turn ratings find their turn across sessions, and `specFile` names the diagram's file. Verify with `test/studio-feedback.test.ts` workspace cases: a lesson reaches a turn on another diagram, and a rating keeps its snapshots after its diagram is deleted. Re-run the golden `.drawio` identity test unchanged.
 
 ## 2. Host options and the command
 

@@ -26,7 +26,7 @@ import { ChatController, type ChatState } from "./chat-controller.js";
 import { SpecEditor } from "./codemirror.js";
 import { StudioController, type StudioState } from "./controller.js";
 import { DrawioEmbed } from "./drawio-embed.js";
-import { EXAMPLE_SPEC } from "./example.js";
+import { EXAMPLE_SPEC } from "../src/spec/example.js";
 import { FeedbackController, type FeedbackState } from "./feedback-controller.js";
 import { Store } from "./store.js";
 

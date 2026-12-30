@@ -57,7 +57,7 @@ function raw(path: string, opts: { method?: string; host?: string; body?: string
 
 const json = { type: "application/json" };
 const send = (message: string, specText = SPEC, onData?: (chunk: string) => void, model?: string) =>
-  raw("/api/chat", { method: "POST", body: JSON.stringify({ message, specText, model }), ...json }, onData);
+  raw("/api/diagrams/spec.arch.yaml/chat", { method: "POST", body: JSON.stringify({ message, specText, model }), ...json }, onData);
 
 function parseEvents(body: string): ChatEvent[] {
   return body
@@ -67,7 +67,7 @@ function parseEvents(body: string): ChatEvent[] {
 }
 
 type ChatState = { messages: DisplayMessage[]; running: boolean; models: { id: string; name: string; note: string }[]; currentModel: string };
-const history = async () => JSON.parse((await raw("/api/chat")).body) as ChatState;
+const history = async () => JSON.parse((await raw("/api/diagrams/spec.arch.yaml/chat")).body) as ChatState;
 
 describe("studio chat endpoints", () => {
   test("a turn streams tool, spec, text and done events and leaves the file alone", async () => {
@@ -94,8 +94,8 @@ describe("studio chat endpoints", () => {
     await started;
     expect((await history()).running).toBe(true);
     expect((await send("two")).status).toBe(409);
-    expect((await raw("/api/chat", { method: "DELETE" })).status).toBe(409);
-    expect((await raw("/api/chat/stop", { method: "POST", body: "{}", ...json })).status).toBe(204);
+    expect((await raw("/api/diagrams/spec.arch.yaml/chat", { method: "DELETE" })).status).toBe(409);
+    expect((await raw("/api/diagrams/spec.arch.yaml/chat/stop", { method: "POST", body: "{}", ...json })).status).toBe(204);
     const events = parseEvents((await first).body);
     expect(events.at(-1)).toMatchObject({ type: "error", kind: "stopped" });
     expect((await history()).running).toBe(false);
@@ -107,24 +107,24 @@ describe("studio chat endpoints", () => {
     await send("more");
     const { messages } = await history();
     expect(messages.map((m) => m.text)).toEqual(["hello", "Hi.", "more", "Again."]);
-    expect((await raw("/api/chat", { method: "DELETE" })).status).toBe(204);
+    expect((await raw("/api/diagrams/spec.arch.yaml/chat", { method: "DELETE" })).status).toBe(204);
     expect((await history()).messages).toEqual([]);
   });
 
   test("a foreign Host gets 403 and makes no model call", async () => {
     const model = await start([[{ text: "Hi." }]]);
-    const res = await raw("/api/chat", { method: "POST", host: "attacker.example:4321", body: JSON.stringify({ message: "x", specText: "" }), ...json });
+    const res = await raw("/api/diagrams/spec.arch.yaml/chat", { method: "POST", host: "attacker.example:4321", body: JSON.stringify({ message: "x", specText: "" }), ...json });
     expect(res.status).toBe(403);
     expect(model.seen).toEqual([]);
   });
 
   test("chat POSTs need JSON and a message", async () => {
     const model = await start([]);
-    expect((await raw("/api/chat", { method: "POST", body: "message=x", type: "application/x-www-form-urlencoded" })).status).toBe(415);
-    expect((await raw("/api/chat/stop", { method: "POST", body: "" })).status).toBe(415);
-    expect((await raw("/api/chat", { method: "POST", body: JSON.stringify({ message: " ", specText: "" }), ...json })).status).toBe(400);
-    expect((await raw("/api/chat", { method: "POST", body: "{", ...json })).status).toBe(400);
-    expect((await raw("/api/chat", { method: "PUT" })).status).toBe(405);
+    expect((await raw("/api/diagrams/spec.arch.yaml/chat", { method: "POST", body: "message=x", type: "application/x-www-form-urlencoded" })).status).toBe(415);
+    expect((await raw("/api/diagrams/spec.arch.yaml/chat/stop", { method: "POST", body: "" })).status).toBe(415);
+    expect((await raw("/api/diagrams/spec.arch.yaml/chat", { method: "POST", body: JSON.stringify({ message: " ", specText: "" }), ...json })).status).toBe(400);
+    expect((await raw("/api/diagrams/spec.arch.yaml/chat", { method: "POST", body: "{", ...json })).status).toBe(400);
+    expect((await raw("/api/diagrams/spec.arch.yaml/chat", { method: "PUT" })).status).toBe(405);
     expect(model.seen).toEqual([]);
   });
 
@@ -170,7 +170,7 @@ describe("studio chat endpoints", () => {
     const first = send("one", SPEC, () => firstChunk());
     await started;
     expect((await put("claude-haiku-5-5")).status).toBe(409);
-    await raw("/api/chat/stop", { method: "POST", body: "{}", ...json });
+    await raw("/api/diagrams/spec.arch.yaml/chat/stop", { method: "POST", body: "{}", ...json });
     await first;
     await send("two");
     expect(model.models).toEqual(["claude-fable-5-2", "claude-fable-5-2"]);
