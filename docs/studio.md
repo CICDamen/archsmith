@@ -220,6 +220,32 @@ The studio watches the spec file, so you can also edit it in another editor or s
 
 You can select shapes on the canvas, read their styles and drag groups to check that their contents move along. None of that is saved: the next redraw replaces it with the layout from the spec. To change the drawing, change the spec, in the chat or in the editor.
 
+## Hosting
+
+The repository builds a container image that runs the studio in workspace mode on `/workspace`, listening on `0.0.0.0:4321`:
+
+```sh
+docker build -t archsmith .
+docker run --read-only --tmpfs /tmp --user 1000:1000 \
+  -v "$PWD/diagrams:/workspace" -p 4321:4321 \
+  -e ARCHSMITH_ALLOWED_HOSTS=localhost \
+  -e CLAUDE_CODE_OAUTH_TOKEN \
+  archsmith
+```
+
+Then open `http://localhost:4321/`. The mounted directory must be writable by uid 1000. Ratings and lessons go to its `.archsmith/`. Set `ARCHSMITH_ALLOWED_HOSTS` to the host name your proxy forwards, and pass Claude credentials as environment variables (`CLAUDE_CODE_OAUTH_TOKEN`, or `ANTHROPIC_API_KEY`). `/healthz` answers `ok` for liveness and readiness probes.
+
+The studio has no login. Only expose it on a network you trust, such as a tailnet, or behind a proxy that authenticates.
+
+### Published images
+
+The `Images` workflow builds the image for `linux/amd64` on every push to `main`, and when run by hand. It pushes two tags to the GitHub Container Registry:
+
+- `ghcr.io/cicdamen/archsmith:main`, the latest build
+- `ghcr.io/cicdamen/archsmith:<version>-<commit>`, for example `0.1.0-27df5a7c1e2b`, which never moves
+
+After the first push, the package is private. To let a cluster pull it without a pull secret, make it public once: on GitHub, open the package from the repository's **Packages** list, then **Package settings** > **Change visibility** > **Public**.
+
 ## Requirements and limits
 
 - The canvas loads draw.io from `embed.diagrams.net`, and the chat calls the Claude API, so the studio needs internet access. `archsmith render` works offline.
