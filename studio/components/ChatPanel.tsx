@@ -2,6 +2,7 @@ import { ArrowUp, Square, SquarePen, Wrench } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { ChatController, ChatMessage, ChatModelOption, ChatState } from "../chat-controller.js";
 import { ModelMenu } from "./ModelMenu.js";
+import { replyParts } from "../reply-text.js";
 
 const SUGGESTIONS = [
   "Add a queue between the API and the database",
@@ -146,11 +147,29 @@ function Message({ message, models, working }: { message: ChatMessage; models: r
           ))}
         </ul>
       )}
-      {message.text && <p className="whitespace-pre-wrap">{message.text}</p>}
+      {message.text && <ReplyText text={message.text} />}
       {working && !message.text && <p className="text-graphite">Working…</p>}
       {message.error && <ChatError error={message.error} />}
       {message.model && <p className="text-[11px] text-graphite">{models.find((m) => m.id === message.model)?.name ?? message.model}</p>}
     </div>
+  );
+}
+
+function ReplyText({ text }: { text: string }) {
+  return (
+    <>
+      {replyParts(text).map((p, i) =>
+        p.code ? (
+          <pre key={i} className="overflow-x-auto rounded bg-paper px-2.5 py-1.5 font-mono text-xs">
+            {p.text}
+          </pre>
+        ) : (
+          <p key={i} className="whitespace-pre-wrap">
+            {p.text.trim()}
+          </p>
+        ),
+      )}
+    </>
   );
 }
 

@@ -152,10 +152,71 @@ describe("archsmith catalog list", () => {
     expect(JSON.parse(res.stdout)).toEqual([{ id: "litellm", kind: "node", vendor: "generic", role: "ai-gateway", name: "LiteLLM" }]);
   });
 
-  test("invalid vendor is rejected", async () => {
+  test("a vendor with no entries points to --all and search", async () => {
     const res = await archsmith(["catalog", "list", "--vendor", "oracle"], dir);
-    expect(res.code).not.toBe(0);
-    expect(res.stderr).toContain("oracle");
+    expect(res.code).toBe(0);
+    expect(res.stderr).toContain("add --all to include the vendor icon packs");
+  });
+
+  test("leaves out the vendor icon packs unless --all is given", async () => {
+    const own = JSON.parse((await archsmith(["catalog", "list", "--vendor", "aws", "--json"], dir)).stdout) as { id: string }[];
+    const all = JSON.parse((await archsmith(["catalog", "list", "--vendor", "aws", "--json", "--all"], dir)).stdout) as { id: string }[];
+    expect(own.map((r) => r.id)).not.toContain("aws-memorydb-for-redis");
+    expect(all.map((r) => r.id)).toContain("aws-memorydb-for-redis");
+    expect(all.length).toBeGreaterThan(500);
+  });
+});
+
+describe("archsmith catalog search", () => {
+  test("finds a cache, best first", async () => {
+    const res = await archsmith(["catalog", "search", "redis", "cache", "--vendor", "azure", "--limit", "3"], dir);
+    expect(res.code).toBe(0);
+    const ids = res.stdout.trim().split("\n").slice(1).map((l) => l.split(/\s+/)[0]);
+    expect(ids[0]).toBe("azure-cache-redis");
+    expect(ids.length).toBeLessThanOrEqual(3);
+  });
+
+  test("JSON output and user catalog entries", async () => {
+    writeFileSync(join(dir, "mine.yaml"), "entries:\n  - { id: snowflake, name: Snowflake, kind: node, vendor: snowflake, role: data-warehouse, tags: [warehouse], style: s }\n");
+    const res = await archsmith(["catalog", "search", "warehouse", "--json", "--catalog", "mine.yaml"], dir);
+    expect(res.code).toBe(0);
+    const rows = JSON.parse(res.stdout) as { id: string }[];
+    expect(rows[0]).toEqual({ id: "snowflake", kind: "node", vendor: "snowflake", role: "data-warehouse", name: "Snowflake" });
+  });
+
+  test("no match exits 1", async () => {
+    const res = await archsmith(["catalog", "search", "zzzzqqq"], dir);
+    expect(res.code).toBe(1);
+    expect(res.stderr).toContain("no catalog entries match");
+  });
+
+  test("a bad limit is refused", async () => {
+    const res = await archsmith(["catalog", "search", "queue", "--limit", "0"], dir);
+    expect(res.code).toBe(1);
+    expect(res.stderr).toContain("--limit");
+  });
+});
+
+describe("icon files", () => {
+  const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5"/></svg>';
+
+  test("are read relative to the catalog file and embedded", async () => {
+    mkdirSync(join(dir, "team/logos"), { recursive: true });
+    writeFileSync(join(dir, "team/logos/snowflake.svg"), SVG);
+    writeFileSync(join(dir, "team/catalog.yaml"), "entries:\n  - { id: snowflake, name: Snowflake, kind: node, vendor: snowflake, role: data-warehouse, icon: logos/snowflake.svg }\n");
+    writeFileSync(join(dir, "spec.yaml"), "title: T\nnodes:\n  wh: { service: snowflake }\n");
+    const res = await archsmith(["render", "spec.yaml", "--catalog", "team/catalog.yaml"], dir);
+    expect(res.code).toBe(0);
+    expect(readFileSync(join(dir, "spec.drawio"), "utf8")).toContain(`image=data:image/svg+xml,${Buffer.from(SVG).toString("base64")}`);
+  });
+
+  test("a missing icon file is reported with the catalog and entry", async () => {
+    writeFileSync(join(dir, "catalog.yaml"), "entries:\n  - { id: snowflake, name: Snowflake, kind: node, vendor: snowflake, role: data-warehouse, icon: nope.svg }\n");
+    writeFileSync(join(dir, "spec.yaml"), "title: T\nnodes:\n  wh: { service: snowflake }\n");
+    const res = await archsmith(["render", "spec.yaml", "--catalog", "catalog.yaml"], dir);
+    expect(res.code).toBe(1);
+    expect(res.stderr).toContain('catalog.yaml:2:');
+    expect(res.stderr).toContain('entry "snowflake": cannot read icon "nope.svg": file not found');
   });
 });
 

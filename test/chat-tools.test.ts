@@ -29,9 +29,9 @@ function setup(text = SPEC, catalogs = [{ text: USER_CATALOG, name: "team.yaml" 
 }
 
 describe("chat tools", () => {
-  test("offers exactly the four spec tools", () => {
+  test("offers exactly the spec and catalog tools", () => {
     const { tools } = setup();
-    expect(Object.keys(tools).sort()).toEqual(["list_catalog", "read_spec", "replace_in_spec", "write_spec"]);
+    expect(Object.keys(tools).sort()).toEqual(["find_service", "list_catalog", "read_spec", "replace_in_spec", "write_spec"]);
   });
 
   test("read_spec returns numbered lines", async () => {
@@ -90,7 +90,28 @@ describe("chat tools", () => {
     const aws = await run("list_catalog", { vendor: "aws", query: "s3" });
     expect(aws).toContain("aws-s3\t");
     expect(aws).not.toContain("litellm");
-    expect(await run("list_catalog", { query: "zzz-nothing" })).toBe("No catalog entries match.");
+    expect(await run("list_catalog", { query: "zzz-nothing" })).toContain("No catalog entries match. Try find_service");
+  });
+
+  test("list_catalog leaves out the vendor icon packs", async () => {
+    const { run } = setup();
+    expect(await run("list_catalog", { vendor: "aws" })).not.toContain("aws-memorydb-for-redis");
+  });
+
+  test("find_service searches the packs, best first, with the layer of each entry", async () => {
+    const { run, state } = setup();
+    const out = await run("find_service", { query: "memorydb redis", vendor: "aws" });
+    const rows = out.split("\n");
+    expect(rows[0]).toBe("id\tkind\tvendor\trole\tname\tfrom");
+    expect(rows[1]).toMatch(/^aws-memorydb-for-redis\tnode\taws\t.*\ticon pack$/);
+    expect(rows.length).toBeLessThanOrEqual(16);
+    expect(state.started).toContain("find_service");
+  });
+
+  test("find_service ranks the user's entries first and reports no match", async () => {
+    const { run } = setup();
+    expect((await run("find_service", { query: "litellm gateway" })).split("\n")[1]).toMatch(/^litellm\t.*\tuser catalog$/);
+    expect(await run("find_service", { query: "zzzzqqq" })).toContain("No catalog entries match");
   });
 
   test("list_catalog reports catalog problems", async () => {

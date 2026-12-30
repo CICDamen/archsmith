@@ -35,7 +35,9 @@ export async function render(specText: string, options: RenderOptions = {}): Pro
 }
 
 export { ArchsmithError, formatDiagnostic, type Diagnostic, type Result } from "./diagnostics.js";
-export { Catalog, builtinCatalog, loadCatalog, parseCatalogFile, type CatalogEntry, type CatalogFilter, type CatalogSource } from "./catalog/catalog.js";
+export { Catalog, builtinCatalog, loadCatalog, parseCatalogFile, type CatalogEntry, type CatalogFilter, type CatalogSource, type Origin } from "./catalog/catalog.js";
+export { searchCatalog, type SearchOptions } from "./catalog/search.js";
+export type { IconReader } from "./catalog/icons.js";
 export { parseSpec, DIRECTIONS, type DiagramSpec, type Direction, type FlowSpec, type GroupSpec, type NodeSpec } from "./spec/spec.js";
 export { resolveDiagram, type Diagram, type DiagramFlow, type DiagramGroup, type DiagramNode } from "./model/model.js";
 export { layoutDiagram, type LaidOutDiagram } from "./layout/layout.js";

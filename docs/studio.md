@@ -39,7 +39,7 @@ Type what you want in the chat box and press Enter (Shift+Enter adds a line). Fo
 - "Add a queue between the API and the database"
 - "Which services does this diagram use?"
 
-Claude reads the spec, edits it, checks every edit with the same validation as `archsmith render`, and replies with a short summary. Each edit shows in the editor and redraws the canvas as it happens. Claude picks services only from the catalog the studio uses, including the files you passed with `--catalog`.
+Claude reads the spec, edits it, checks every edit with the same validation as `archsmith render`, and replies with a short summary. Each edit shows in the editor and redraws the canvas as it happens. Claude picks services only from the catalog the studio uses: your `--catalog` files, the built-in entries and the vendor icon packs, which it searches by name. When nothing fits, it uses a generic shape, says which service is missing, and shows a catalog entry you could add.
 
 While Claude works, the editor is read-only and a line runs under the top bar. Click **Stop** to end the turn early. Edits made before you stopped stay.
 
@@ -103,7 +103,7 @@ Claude's tools can only read and change the editor text and look up the catalog.
 - **While you type:** the canvas redraws a moment (300 ms) after you stop typing. You don't need to save first.
 - **When Claude edits:** the canvas redraws after each edit.
 - **When the spec has problems:** the top bar shows how many. Click it to list them, and click a problem to open the editor at its line. Problem lines also get a red marker in the editor. The canvas keeps the last diagram that rendered until the spec is valid again.
-- **When a catalog file changes:** the canvas redraws with the new catalog. The studio reads catalog files but never edits them.
+- **When a catalog file changes:** the canvas redraws with the new catalog. The studio reads catalog files and the icon files they name, but never edits them. A changed icon file shows the next time a catalog file changes or you reload the page.
 
 The canvas is drawn with the same code as `archsmith render`, so what you see is exactly what `render` writes for the same spec and catalogs.
 
@@ -129,4 +129,4 @@ You can select shapes on the canvas, read their styles and drag groups to check 
 - The canvas loads draw.io from `embed.diagrams.net`, and the chat calls the Claude API, so the studio needs internet access. `archsmith render` works offline.
 - Each redraw resets the canvas's zoom and scroll position.
 - One chat turn runs at a time, also across browser tabs.
-- The studio listens on `127.0.0.1` only and accepts requests addressed to `localhost` or `127.0.0.1`, so other machines and other websites can't reach it. It reads and writes only the spec file you started it with, and reads only the catalog files you passed.
+- The studio listens on `127.0.0.1` only and accepts requests addressed to `localhost` or `127.0.0.1`, so other machines and other websites can't reach it. It reads and writes only the spec file you started it with, and reads only the catalog files you passed and the icon files they name.

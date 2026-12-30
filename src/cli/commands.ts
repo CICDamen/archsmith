@@ -2,7 +2,8 @@ import { spawn } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadCatalog } from "../catalog/catalog.js";
+import { loadCatalog, type CatalogEntry, type CatalogFilter } from "../catalog/catalog.js";
+import { searchCatalog, type SearchOptions } from "../catalog/search.js";
 import { formatDiagnostic, type Diagnostic } from "../diagnostics.js";
 import { renderSpec } from "../index.js";
 import { AgentSdkChatModel } from "./agent-chat.js";
@@ -52,8 +53,24 @@ export async function runRender(specFile: string, opts: { output?: string; catal
   return 0;
 }
 
+type CatalogRow = { id: string; kind: string; vendor: string; role: string; name: string };
+
+function printRows(rows: CatalogRow[], json: boolean | undefined, io: Io): void {
+  if (json) {
+    io.out(`${JSON.stringify(rows, null, 2)}\n`);
+    return;
+  }
+  const columns = ["id", "kind", "vendor", "role", "name"] as const;
+  const widths = columns.map((c) => Math.max(c.length, ...rows.map((r) => r[c].length)));
+  const line = (cells: string[]) => `${cells.map((c, i) => (i === cells.length - 1 ? c : c.padEnd(widths[i]!))).join("  ")}\n`;
+  io.out(line(columns.map((c) => c.toUpperCase())));
+  for (const r of rows) io.out(line(columns.map((c) => r[c])));
+}
+
+const toRow = (e: CatalogEntry): CatalogRow => ({ id: e.id, kind: e.kind, vendor: e.vendor, role: e.role, name: e.name });
+
 export function runCatalogList(
-  opts: { vendor?: string; role?: string; kind?: string; json?: boolean; catalog: string[] },
+  opts: { vendor?: string; role?: string; kind?: string; json?: boolean; all?: boolean; catalog: string[] },
   io: Io,
 ): number {
   const catalogs = readCatalogs(opts.catalog);
@@ -61,25 +78,45 @@ export function runCatalogList(
   const catalog = loadCatalog(catalogs.sources);
   if (!catalog.ok) return report(io, catalog.diagnostics);
 
-  const filter: { vendor?: string; role?: string; kind?: string } = {};
+  const filter: CatalogFilter = opts.all ? {} : { origins: ["builtin", "user"] };
   if (opts.vendor !== undefined) filter.vendor = opts.vendor;
   if (opts.role !== undefined) filter.role = opts.role;
   if (opts.kind !== undefined) filter.kind = opts.kind;
-  const rows = catalog.value.list(filter).map((e) => ({ id: e.id, kind: e.kind, vendor: e.vendor, role: e.role, name: e.name }));
+  const rows = catalog.value.list(filter).map(toRow);
 
-  if (opts.json) {
-    io.out(`${JSON.stringify(rows, null, 2)}\n`);
+  if (rows.length === 0 && !opts.json) {
+    io.err(`no catalog entries match${opts.all ? "" : "; add --all to include the vendor icon packs, or try archsmith catalog search"}\n`);
     return 0;
   }
+  printRows(rows, opts.json, io);
+  return 0;
+}
+
+export function runCatalogSearch(
+  words: string[],
+  opts: { vendor?: string; kind?: string; limit?: string | number; json?: boolean; catalog: string[] },
+  io: Io,
+): number {
+  const limit = Number(opts.limit ?? 20);
+  if (!Number.isInteger(limit) || limit < 1) {
+    io.err(`--limit must be a whole number above 0, not "${opts.limit}"\n`);
+    return 1;
+  }
+  const catalogs = readCatalogs(opts.catalog);
+  if (catalogs.errors.length > 0) return report(io, catalogs.errors);
+  const catalog = loadCatalog(catalogs.sources);
+  if (!catalog.ok) return report(io, catalog.diagnostics);
+
+  const options: SearchOptions = { limit };
+  if (opts.vendor !== undefined) options.vendor = opts.vendor;
+  if (opts.kind !== undefined) options.kind = opts.kind;
+  const rows = searchCatalog(catalog.value, words.join(" "), options).map(toRow);
   if (rows.length === 0) {
+    if (opts.json) io.out("[]\n");
     io.err("no catalog entries match\n");
-    return 0;
+    return 1;
   }
-  const columns = ["id", "kind", "vendor", "role", "name"] as const;
-  const widths = columns.map((c) => Math.max(c.length, ...rows.map((r) => r[c].length)));
-  const line = (cells: string[]) => `${cells.map((c, i) => (i === cells.length - 1 ? c : c.padEnd(widths[i]!))).join("  ")}\n`;
-  io.out(line(columns.map((c) => c.toUpperCase())));
-  for (const r of rows) io.out(line(columns.map((c) => r[c])));
+  printRows(rows, opts.json, io);
   return 0;
 }
 

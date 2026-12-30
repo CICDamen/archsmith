@@ -4,7 +4,7 @@ import type { DiskSpec, SaveResult } from "./controller.js";
 
 export interface ServerState {
   spec: { path: string; text: string | null; version: string };
-  catalogs: { name: string; text: string }[];
+  catalogs: { name: string; text: string; icons: Record<string, string> }[];
 }
 
 export async function fetchState(): Promise<ServerState> {

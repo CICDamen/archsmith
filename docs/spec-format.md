@@ -88,7 +88,7 @@ flows:
 
 | Field | Required | Meaning |
 |-------|----------|---------|
-| `service` | yes | A `node` entry from the catalog, such as `aws-s3` or `azure-openai`. Run `archsmith catalog list` to see them. |
+| `service` | yes | A `node` entry from the catalog, such as `aws-s3` or `azure-openai`. Find one with `archsmith catalog search <words>`. |
 | `label` | no | Text shown on the node. Defaults to the catalog entry's name. |
 | `group` | no | Id of the group the node sits in. |
 
