@@ -208,3 +208,61 @@ describe("chat session", () => {
     expect(events.at(-1)).toMatchObject({ type: "error", kind: "other" });
   });
 });
+
+describe("turn records", () => {
+  test("an editing turn keeps the spec before and after, the message, reply and model", async () => {
+    const model = new FakeModel([[{ tool: { name: "replace_in_spec", input: { old_text: "aws-lambda", new_text: "aws-rds" } } }, { text: "Swapped." }]]);
+    const s = session(model);
+    await turn(s, "use a database");
+    const reply = s.messages()[1]!;
+    expect(reply.turnId).toMatch(/^[a-f0-9]{12}$/);
+    expect(s.turnRecord(reply.turnId!)).toEqual({
+      turnId: reply.turnId,
+      message: "use a database",
+      reply: "Swapped.",
+      specBefore: SPEC,
+      specAfter: SPEC.replace("aws-lambda", "aws-rds"),
+      model: "claude-opus-5-6",
+    });
+  });
+
+  test("a question-only turn has the same spec before and after", async () => {
+    const s = session(new FakeModel([[{ text: "One node." }]]));
+    await turn(s, "what is in it?");
+    const record = s.turnRecord(s.messages()[1]!.turnId!)!;
+    expect(record.specAfter).toBe(record.specBefore);
+  });
+
+  test("a stopped turn is recorded with the edits made before it stopped", async () => {
+    const model = new FakeModel([[{ tool: { name: "replace_in_spec", input: { old_text: "aws-lambda", new_text: "aws-rds" } } }, { waitForAbort: true }]]);
+    const s = session(model);
+    const done = turn(s, "go");
+    await new Promise((r) => setTimeout(r, 10));
+    s.stop();
+    await done;
+    const record = s.turnRecord(s.messages()[1]!.turnId!)!;
+    expect(record.specAfter).toBe(SPEC.replace("aws-lambda", "aws-rds"));
+  });
+
+  test("a new chat forgets the turns", async () => {
+    const s = session(new FakeModel([[{ text: "Hi." }]]));
+    await turn(s, "hello");
+    const id = s.messages()[1]!.turnId!;
+    s.reset();
+    expect(s.turnRecord(id)).toBeUndefined();
+  });
+
+  test("every turn reads the lessons afresh", async () => {
+    const model = new FakeModel([[{ text: "a" }], [{ text: "b" }]]);
+    let lessons = "";
+    const s = new ChatSession({ model, getCatalogs: () => [], sourceName: "spec.arch.yaml", getLessons: () => lessons });
+    await turn(s, "one");
+    lessons = "- Keep ids\n";
+    await turn(s, "two");
+    expect(model.lessons).toEqual(["", "- Keep ids\n"]);
+  });
+});
+
+test("the system prompt tells Claude how to treat lessons", () => {
+  expect(SYSTEM_PROMPT).toContain("lessons from this user's feedback. Follow them, unless the user's request in this turn asks for something else.");
+});

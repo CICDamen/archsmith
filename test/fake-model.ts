@@ -9,11 +9,14 @@ export class FakeModel implements ChatModel {
   seen: BetaMessageParam[][] = [];
   /** The model id of every turn, in order. */
   models: string[] = [];
+  /** The lessons every turn was given, in order. */
+  lessons: string[] = [];
   constructor(private readonly turns: Step[][]) {}
 
-  async runTurn({ model, history, tools, signal, onText, append }: Parameters<ChatModel["runTurn"]>[0]) {
+  async runTurn({ model, lessons, history, tools, signal, onText, append }: Parameters<ChatModel["runTurn"]>[0]) {
     this.seen.push([...history]);
     this.models.push(model.id);
+    this.lessons.push(lessons);
     const steps = this.turns.shift() ?? [];
     let n = 0;
     for (const step of steps) {

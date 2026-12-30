@@ -1,7 +1,7 @@
 import type { Options, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, test } from "vitest";
 import { AgentSdkChatModel, mcpTools, subscriptionEnv, type QueryFn } from "../src/cli/agent-chat.js";
-import { ChatTurnError, SdkChatModel, type ChatModel } from "../src/cli/chat.js";
+import { ChatTurnError, lessonsBlock, SdkChatModel, SYSTEM_PROMPT, type ChatModel } from "../src/cli/chat.js";
 import { createChatTools } from "../src/cli/chat-tools.js";
 import { CHAT_MODELS, type ChatModelInfo } from "../src/cli/chat-models.js";
 import { defaultChatModel } from "../src/cli/commands.js";
@@ -26,11 +26,34 @@ function turnArgs(
   message: string,
   onText: (t: string) => void = () => {},
   model: ChatModelInfo = modelInfo("claude-opus-5-6"),
+  lessons = "",
 ): Parameters<ChatModel["runTurn"]>[0] {
-  return { message, model, history: [], tools: [], signal: new AbortController().signal, onText, append: () => {} };
+  return { message, model, lessons, history: [], tools: [], signal: new AbortController().signal, onText, append: () => {} };
 }
 
+const messageStart = () => ({ type: "stream_event", session_id: "s1", event: { type: "message_start" } }) as unknown as SDKMessage;
+
 describe("AgentSdkChatModel", () => {
+  test("lessons reach the system prompt of every query, a resumed session included", async () => {
+    const ok = [result({ subtype: "success", is_error: false, result: "ok" })];
+    const { calls, queryFn } = scripted([ok, ok]);
+    const model = new AgentSdkChatModel({ queryFn, env: {} });
+    await model.runTurn(turnArgs("first"));
+    await model.runTurn(turnArgs("second", () => {}, modelInfo("claude-opus-5-6"), "- Put data stores in a Storage group\n"));
+    expect(calls[0]!.options.systemPrompt).toBe(SYSTEM_PROMPT);
+    expect(calls[1]!.options.resume).toBe("s1");
+    expect(calls[1]!.options.systemPrompt).toBe(`${SYSTEM_PROMPT}\n\n${lessonsBlock("- Put data stores in a Storage group")}`);
+  });
+
+  test("text from separate assistant messages is kept apart", async () => {
+    const { queryFn } = scripted([
+      [messageStart(), delta("Added a cache."), messageStart(), delta("I also renamed it."), result({ subtype: "success", is_error: false, result: "" })],
+    ]);
+    let text = "";
+    await new AgentSdkChatModel({ queryFn, env: {} }).runTurn(turnArgs("go", (t) => (text += t)));
+    expect(text).toBe("Added a cache.\n\nI also renamed it.");
+  });
+
   test("streams text, offers only its own tools, and resumes the session on the next turn", async () => {
     const { calls, queryFn } = scripted([
       [delta("Added "), delta("a cache."), result({ subtype: "success", is_error: false, result: "Added a cache." })],

@@ -3,8 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createSdkMcpServer, query, tool, type Options, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { ChatTool } from "./chat-tools.js";
-import { ChatTurnError, MAX_TOOL_STEPS, modelUnavailable, SYSTEM_PROMPT, type ChatModel } from "./chat.js";
+import { ChatTurnError, lessonsBlock, MAX_TOOL_STEPS, modelUnavailable, SYSTEM_PROMPT, type ChatModel } from "./chat.js";
 import type { ChatModelInfo } from "./chat-models.js";
+import { cleanProposals, learnPrompt, LEARN_SYSTEM_PROMPT, proposalSchema, type LessonProposer, type ProposedLesson } from "./lessons.js";
 
 const SERVER = "archsmith";
 
@@ -69,7 +70,7 @@ export class AgentSdkChatModel implements ChatModel {
     this.sessionId = undefined;
   }
 
-  async runTurn({ message, model, tools, signal, onText }: Parameters<ChatModel["runTurn"]>[0]) {
+  async runTurn({ message, model, lessons, tools, signal, onText }: Parameters<ChatModel["runTurn"]>[0]) {
     // An empty working directory: Claude Code has no built-in tools here, and its transcripts stay out of real projects.
     this.workDir ??= mkdtempSync(join(tmpdir(), "archsmith-chat-"));
     const generation = this.generation;
@@ -85,7 +86,8 @@ export class AgentSdkChatModel implements ChatModel {
       permissionMode: "dontAsk",
       // Set on every query, resumed ones included, so a model chosen mid-conversation takes effect.
       model: model.id,
-      systemPrompt: SYSTEM_PROMPT,
+      // Set on every query, resumed ones included, so lessons accepted mid-conversation take effect.
+      systemPrompt: [SYSTEM_PROMPT, lessonsBlock(lessons)].filter(Boolean).join("\n\n"),
       thinking: { type: "adaptive" },
       effort: model.effort,
       maxTurns: MAX_TOOL_STEPS,
@@ -109,11 +111,20 @@ export class AgentSdkChatModel implements ChatModel {
   }
 
   private async consume(messages: AsyncIterable<SDKMessage>, generation: number, onText: (text: string) => void, model: ChatModelInfo) {
+    // Claude Code streams each assistant message separately; their texts are kept apart as paragraphs.
+    let wroteText = false;
+    let newMessage = false;
     for await (const m of messages) {
       if (generation === this.generation && "session_id" in m && typeof m.session_id === "string") this.sessionId = m.session_id;
       if (m.type === "stream_event") {
         const e = m.event;
-        if (e.type === "content_block_delta" && e.delta.type === "text_delta") onText(e.delta.text);
+        if (e.type === "message_start") newMessage = wroteText;
+        if (e.type === "content_block_delta" && e.delta.type === "text_delta") {
+          if (newMessage) onText("\n\n");
+          newMessage = false;
+          wroteText = true;
+          onText(e.delta.text);
+        }
       } else if (m.type === "result") {
         if (m.subtype === "success" && !m.is_error) return { stopReason: "end_turn" };
         if (m.subtype === "error_max_turns") {
@@ -126,6 +137,73 @@ export class AgentSdkChatModel implements ChatModel {
     throw new ChatTurnError("other", "Claude Code ended the turn without a result.");
   }
 }
+
+/**
+ * Proposes lessons through Claude Code on a subscription token. Claude answers by
+ * calling its only tool, `propose_lessons`, whose input is the proposals.
+ */
+export class AgentSdkLessonProposer implements LessonProposer {
+  private readonly queryFn: QueryFn;
+  private readonly env: NodeJS.ProcessEnv;
+  private readonly createServer: typeof createSdkMcpServer;
+  private workDir: string | undefined;
+
+  constructor(options: { queryFn?: QueryFn; env?: NodeJS.ProcessEnv; createServer?: typeof createSdkMcpServer } = {}) {
+    this.queryFn = options.queryFn ?? ((args) => query(args));
+    this.env = options.env ?? process.env;
+    this.createServer = options.createServer ?? createSdkMcpServer;
+  }
+
+  async propose({ ratings, lessons, model, signal }: Parameters<LessonProposer["propose"]>[0]): Promise<ProposedLesson[]> {
+    this.workDir ??= mkdtempSync(join(tmpdir(), "archsmith-learn-"));
+    const abortController = new AbortController();
+    if (signal?.aborted) abortController.abort();
+    signal?.addEventListener("abort", () => abortController.abort(), { once: true });
+    let proposed: ProposedLesson[] | undefined;
+    const proposeTool = tool(
+      "propose_lessons",
+      "Hand over the proposed lessons. Call it exactly once, with an empty list if there is nothing general to learn.",
+      proposalSchema.shape,
+      async (args) => {
+        proposed = args.lessons;
+        return { content: [{ type: "text" as const, text: "Received." }] };
+      },
+    );
+    const options: Options = {
+      tools: [],
+      settingSources: [],
+      mcpServers: { [LEARN_SERVER]: this.createServer({ name: LEARN_SERVER, tools: [proposeTool] }) },
+      allowedTools: [`mcp__${LEARN_SERVER}__propose_lessons`],
+      permissionMode: "dontAsk",
+      model: model.id,
+      systemPrompt: `${LEARN_SYSTEM_PROMPT}\n\nAnswer by calling propose_lessons once.`,
+      effort: model.effort,
+      maxTurns: 2,
+      cwd: this.workDir,
+      env: subscriptionEnv(this.env),
+      abortController,
+    };
+    try {
+      for await (const m of this.queryFn({ prompt: learnPrompt(ratings, lessons), options })) {
+        if (m.type !== "result") continue;
+        if (proposed) break;
+        if (m.subtype === "success" && !m.is_error) break;
+        throw classify(m.subtype === "success" ? m.result : m.errors.join("; "), model);
+      }
+    } catch (e) {
+      if (e instanceof ChatTurnError) throw e;
+      if (signal?.aborted) throw new ChatTurnError("stopped", "Stopped.");
+      const text = e instanceof Error ? e.message : String(e);
+      if (AUTH_FAILURE.test(text)) throw new ChatTurnError("auth", subscriptionAuthHelp("Claude Code isn't signed in."));
+      if (MODEL_FAILURE.test(text)) throw new ChatTurnError("model_unavailable", modelUnavailable(model, text));
+      throw new ChatTurnError("other", `Claude Code reported an error: ${text}`);
+    }
+    if (!proposed) throw new ChatTurnError("other", "Claude didn't propose any lessons. Try again.");
+    return cleanProposals(proposed, ratings);
+  }
+}
+
+const LEARN_SERVER = "archsmith-learn";
 
 function classify(detail: string, model: ChatModelInfo): ChatTurnError {
   if (AUTH_FAILURE.test(detail)) return new ChatTurnError("auth", subscriptionAuthHelp("Claude Code rejected the subscription token."));
