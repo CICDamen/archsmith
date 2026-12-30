@@ -40,7 +40,7 @@ The `render` and `catalog list` commands SHALL accept a repeatable `--catalog <f
 - **THEN** the render succeeds using that entry
 
 ### Requirement: Catalog list command
-`archsmith catalog list` SHALL print the available catalog entries with id, kind, vendor, role and name, sorted by id, and SHALL support filtering with `--vendor`, `--role` and `--kind`. With `--json` it SHALL print the entries as a JSON array instead.
+`archsmith catalog list` SHALL print the built-in and user catalog entries with id, kind, vendor, role and name, sorted by id, and SHALL support filtering with `--vendor`, `--role` and `--kind`. With `--all` it SHALL include the vendor icon packs. With `--json` it SHALL print the entries as a JSON array instead.
 
 #### Scenario: Filter by role
 - **WHEN** a user runs `archsmith catalog list --role llm-endpoint`
@@ -49,6 +49,10 @@ The `render` and `catalog list` commands SHALL accept a repeatable `--catalog <f
 #### Scenario: JSON output
 - **WHEN** a user runs `archsmith catalog list --json`
 - **THEN** standard output is a JSON array where each element has `id`, `kind`, `vendor`, `role` and `name`
+
+#### Scenario: Including the packs
+- **WHEN** a user runs `archsmith catalog list --vendor aws --all`
+- **THEN** the output includes pack entries such as `aws-elasticache`
 
 ### Requirement: Help and version
 `archsmith --help` and `archsmith <command> --help` SHALL describe commands and options, and `archsmith --version` SHALL print the package version.
@@ -82,3 +86,14 @@ The studio command SHALL print an error to standard error and exit with code 1 w
 #### Scenario: Missing catalog file
 - **WHEN** a user runs `archsmith studio spec.yaml --catalog missing.yaml`
 - **THEN** an error naming `missing.yaml` is printed and the exit code is 1
+
+### Requirement: Catalog search command
+`archsmith catalog search <words...>` SHALL print the best-matching entries from every layer, best first, with id, kind, vendor, role and name. It SHALL accept `--vendor`, `--kind`, `--limit` (default 20), `--json` and the repeatable `--catalog` option. With no match it SHALL say so and exit with code 1.
+
+#### Scenario: Finding a cache
+- **WHEN** a user runs `archsmith catalog search redis cache --vendor azure`
+- **THEN** `azure-cache-redis` is printed among the first results
+
+#### Scenario: No match
+- **WHEN** a user runs `archsmith catalog search zzzz`
+- **THEN** a message says no entries match and the exit code is 1
