@@ -1,8 +1,15 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
-import { loadCatalog, type CatalogSource } from "../catalog/catalog.js";
+import { spawn } from "node:child_process";
+import { existsSync, statSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { loadCatalog } from "../catalog/catalog.js";
 import { formatDiagnostic, type Diagnostic } from "../diagnostics.js";
 import { renderSpec } from "../index.js";
+import { readCatalogs, readText, writeAtomic } from "./files.js";
+import { startStudioServer, type StudioServer } from "./studio-server.js";
+
+/** The bundled studio page, next to the built CLI (dist/cli -> dist/studio). */
+const STUDIO_ASSETS = fileURLToPath(new URL("../studio/", import.meta.url));
 
 export interface Io {
   out(text: string): void;
@@ -15,44 +22,9 @@ export function defaultOutputPath(specFile: string): string {
   return join(dirname(specFile), `${name}.drawio`);
 }
 
-function readText(path: string, what: string): { text: string } | { error: Diagnostic } {
-  try {
-    return { text: readFileSync(path, "utf8") };
-  } catch (e) {
-    const code = (e as NodeJS.ErrnoException).code;
-    const reason = code === "ENOENT" ? "file not found" : code === "EISDIR" ? "is a directory" : (e as Error).message;
-    return { error: { path: "", source: path, message: `cannot read ${what}: ${reason}` } };
-  }
-}
-
-function readCatalogs(files: readonly string[]): { sources: CatalogSource[]; errors: Diagnostic[] } {
-  const sources: CatalogSource[] = [];
-  const errors: Diagnostic[] = [];
-  for (const file of files) {
-    const res = readText(file, "catalog file");
-    if ("error" in res) errors.push(res.error);
-    else sources.push({ text: res.text, name: file });
-  }
-  return { sources, errors };
-}
-
 function report(io: Io, diagnostics: readonly Diagnostic[]): number {
   for (const d of diagnostics) io.err(`${formatDiagnostic(d)}\n`);
   return 1;
-}
-
-/** Writes via a temporary file and a rename, so a failure never leaves a partial or clobbered file. */
-function writeAtomic(path: string, content: string): void {
-  const dir = dirname(path);
-  mkdirSync(dir, { recursive: true });
-  const tmp = join(dir, `.${basename(path)}.${process.pid}.tmp`);
-  try {
-    writeFileSync(tmp, content);
-    renameSync(tmp, path);
-  } catch (e) {
-    if (existsSync(tmp)) rmSync(tmp);
-    throw e;
-  }
 }
 
 export async function runRender(specFile: string, opts: { output?: string; catalog: string[] }, io: Io): Promise<number> {
@@ -106,5 +78,84 @@ export function runCatalogList(
   const line = (cells: string[]) => `${cells.map((c, i) => (i === cells.length - 1 ? c : c.padEnd(widths[i]!))).join("  ")}\n`;
   io.out(line(columns.map((c) => c.toUpperCase())));
   for (const r of rows) io.out(line(columns.map((c) => r[c])));
+  return 0;
+}
+
+export interface StudioDeps {
+  /** Opens a URL in the default browser. */
+  openUrl?: (url: string, io: Io) => void;
+  /** Resolves when the studio should stop (by default on SIGINT or SIGTERM). */
+  stopSignal?: Promise<void>;
+  /** Called once the server listens, with its URL. */
+  onListening?: (url: string) => void;
+}
+
+/** Opens a URL with the platform's opener; a failure only prints a note, since the URL is already shown. */
+export function openInBrowser(url: string, io: Io): void {
+  const [cmd, args] =
+    process.platform === "darwin"
+      ? ["open", [url]]
+      : process.platform === "win32"
+        ? ["cmd", ["/c", "start", "", url]]
+        : ["xdg-open", [url]];
+  const note = () => io.err(`could not open a browser; open ${url} yourself\n`);
+  try {
+    const child = spawn(cmd, args, { detached: true, stdio: "ignore" });
+    child.on("error", note);
+    child.unref();
+  } catch {
+    note();
+  }
+}
+
+function untilSignal(): Promise<void> {
+  return new Promise((resolve) => {
+    const stop = () => {
+      process.off("SIGINT", stop);
+      process.off("SIGTERM", stop);
+      resolve();
+    };
+    process.on("SIGINT", stop);
+    process.on("SIGTERM", stop);
+  });
+}
+
+export async function runStudio(
+  specFile: string,
+  opts: { catalog: string[]; port: string | number; open: boolean },
+  io: Io,
+  deps: StudioDeps = {},
+): Promise<number> {
+  const port = Number(opts.port);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    return report(io, [{ path: "", message: `invalid port "${opts.port}"; use a number from 0 to 65535` }]);
+  }
+  const errors: Diagnostic[] = [];
+  for (const file of opts.catalog) {
+    if (!existsSync(file)) errors.push({ path: "", source: file, message: "cannot read catalog file: file not found" });
+  }
+  const specDir = dirname(resolve(specFile));
+  if (!existsSync(specDir) || !statSync(specDir).isDirectory()) {
+    errors.push({ path: "", source: specFile, message: `the spec's directory ${specDir} does not exist` });
+  }
+  if (errors.length > 0) return report(io, errors);
+
+  let server: StudioServer;
+  try {
+    server = await startStudioServer({ specPath: specFile, catalogPaths: opts.catalog, port, assetsDir: STUDIO_ASSETS });
+  } catch (e) {
+    const err = e as NodeJS.ErrnoException;
+    const message =
+      err.code === "EADDRINUSE"
+        ? `port ${port} is already in use; pick another with --port`
+        : `cannot start the studio: ${err.message}`;
+    return report(io, [{ path: "", message }]);
+  }
+
+  io.out(`archsmith studio for ${specFile}\n${server.url}\n`);
+  deps.onListening?.(server.url);
+  if (opts.open) (deps.openUrl ?? openInBrowser)(server.url, io);
+  await (deps.stopSignal ?? untilSignal());
+  await server.close();
   return 0;
 }

@@ -1,5 +1,6 @@
-// Enforces design.md decision 2a: the core runs in Node and in browsers, so it
-// must not import Node built-ins or Node-only packages, or use Node globals.
+// Enforces core-render design decision 2a: the core runs in Node and in browsers,
+// so it must not import Node built-ins or Node-only packages, or use Node globals.
+// The studio's browser code is held to the same rule (studio design decision 9).
 import { builtinModules } from "node:module";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -11,6 +12,8 @@ const CORE_FILES = ["src/index.ts", "src/diagnostics.ts"];
 
 /** Bare packages the core may import; everything else must be relative. */
 const ALLOWED_PACKAGES = ["yaml", "zod", "elkjs/lib/elk.bundled.js"];
+/** The studio's browser code may also import CodeMirror. */
+const STUDIO_PACKAGE_PREFIXES = ["@codemirror/"];
 
 const NODE_BUILTINS = new Set(builtinModules.flatMap((m) => [m, `node:${m}`]));
 const NODE_GLOBALS = /\b(process|Buffer|__dirname|__filename|require)\s*[.(]/;
@@ -30,7 +33,11 @@ export function coreFiles(): string[] {
   return [...CORE_DIRS, ...CORE_FILES].flatMap((p) => listTs(join(ROOT, p))).sort();
 }
 
-export function findViolations(source: string): string[] {
+export function studioFiles(): string[] {
+  return listTs(join(ROOT, "studio")).sort();
+}
+
+export function findViolations(source: string, allowedPrefixes: readonly string[] = []): string[] {
   const problems: string[] = [];
   // Type-only imports vanish at build time, so they can't pull Node into a browser bundle.
   const specifiers = [
@@ -42,7 +49,7 @@ export function findViolations(source: string): string[] {
     if (spec.startsWith(".")) continue;
     if (NODE_BUILTINS.has(spec) || spec.startsWith("node:")) {
       problems.push(`imports Node built-in "${spec}"`);
-    } else if (!ALLOWED_PACKAGES.includes(spec)) {
+    } else if (!ALLOWED_PACKAGES.includes(spec) && !allowedPrefixes.some((p) => spec.startsWith(p))) {
       problems.push(`imports "${spec}", which is not on the core allowlist`);
     }
   }
@@ -72,5 +79,20 @@ describe("core boundary", () => {
       findViolations(readFileSync(file, "utf8")).map((p) => `${relative(ROOT, file)}: ${p}`),
     );
     expect(violations).toEqual([]);
+  });
+
+  test("studio browser sources import no Node APIs", () => {
+    const files = studioFiles();
+    expect(files.length).toBeGreaterThan(0);
+    const violations = files.flatMap((file) =>
+      findViolations(readFileSync(file, "utf8"), STUDIO_PACKAGE_PREFIXES).map((p) => `${relative(ROOT, file)}: ${p}`),
+    );
+    expect(violations).toEqual([]);
+  });
+
+  test("studio allowlist admits CodeMirror only", () => {
+    expect(findViolations(`import { EditorView } from "@codemirror/view";`, STUDIO_PACKAGE_PREFIXES)).toEqual([]);
+    expect(findViolations(`import { EditorView } from "@codemirror/view";`)).toHaveLength(1);
+    expect(findViolations(`import express from "express";`, STUDIO_PACKAGE_PREFIXES)).toHaveLength(1);
   });
 });

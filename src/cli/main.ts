@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
 import { Command, Option } from "commander";
-import { runCatalogList, runRender, type Io } from "./commands.js";
+import { runCatalogList, runRender, runStudio, type Io } from "./commands.js";
 
 const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string };
 
@@ -27,6 +27,17 @@ program
   .option("--catalog <file>", "add a catalog file; repeat to add several, later files win", collect, [] as string[])
   .action(async (specFile: string, opts: { output?: string; catalog: string[] }) => {
     process.exitCode = await runRender(specFile, opts, io);
+  });
+
+program
+  .command("studio")
+  .description("edit a diagram spec in the browser with a live draw.io preview")
+  .argument("<spec-file>", "the diagram spec (YAML) to edit; created on first save if it doesn't exist")
+  .option("--catalog <file>", "add a catalog file; repeat to add several, later files win", collect, [] as string[])
+  .option("-p, --port <number>", "port to serve the studio on", "4321")
+  .option("--no-open", "don't open the studio in a browser")
+  .action(async (specFile: string, opts: { catalog: string[]; port: string; open: boolean }) => {
+    process.exitCode = await runStudio(specFile, opts, io);
   });
 
 const catalog = program.command("catalog").description("browse the service catalog");
