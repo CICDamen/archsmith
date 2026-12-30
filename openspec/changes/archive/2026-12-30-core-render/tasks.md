@@ -50,7 +50,7 @@
 
 - [x] 8.1 Add example specs to `examples/`: a cloud deployment with nested AWS or Azure boundaries, a data platform with left-to-right stages, and an AI reference architecture with capability blocks, mixed vendors and numbered flows. Verify that each renders with exit code 0
 - [x] 8.2 Commit the rendered `.drawio` files as golden files with a golden test (and an update flag), and verify that `npm test` passes and that changing a spec makes the golden test fail
-- [ ] 8.3 Open each golden `.drawio` file in draw.io and confirm that it opens without warnings, shows the vendor icons, nests groups correctly, moves group contents with the group, and keeps step markers on their flows. Record the result in the change's PR description
+- [x] 8.3 Open each golden `.drawio` file in draw.io and confirm that it opens without warnings, shows the vendor icons, nests groups correctly, moves group contents with the group, and keeps step markers on their flows. Record the result in the change's PR description
 
 ## Workflow follow-up
 
