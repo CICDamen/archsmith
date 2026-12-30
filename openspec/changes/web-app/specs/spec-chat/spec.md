@@ -69,11 +69,22 @@ The conversation SHALL last as long as the studio process: reloading the page SH
 - **THEN** the conversation is empty and the spec is unchanged
 
 ### Requirement: Chat without credentials
-When no Claude credentials are available, the chat SHALL say how to set them up (`ant auth login`, or `ANTHROPIC_API_KEY`), and the rest of the studio SHALL keep working.
+When no Claude credentials are available, the chat SHALL say how to set them up (`ant auth login`, or `ANTHROPIC_API_KEY`; with a subscription token configured, `claude setup-token`), and the rest of the studio SHALL keep working.
 
 #### Scenario: No credentials
 - **WHEN** a user sends a message and the studio has no Claude credentials
 - **THEN** the chat shows the setup instructions, and no spec text changes
+
+### Requirement: Chat on a Claude subscription
+When `CLAUDE_CODE_OAUTH_TOKEN` is set, the chat SHALL run through Claude Code on that subscription token, with the same tools and the same behaviour as the Claude API chat, and the studio SHALL say so when it starts.
+
+#### Scenario: Subscription token set
+- **WHEN** the studio starts with `CLAUDE_CODE_OAUTH_TOKEN` set
+- **THEN** it prints that the chat uses the Claude subscription, and chat turns edit the spec through the same tools
+
+#### Scenario: Rejected subscription token
+- **WHEN** a chat turn runs with a missing, expired or revoked subscription token
+- **THEN** the chat shows an auth error that names `claude setup-token`, and no spec text changes
 
 ### Requirement: Model failures are shown
 When the model call fails (rate limit, network, refusal, or a turn that hits its step limit), the chat SHALL show what went wrong in plain words. Edits applied before the failure SHALL stay and stay undoable.

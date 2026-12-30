@@ -90,9 +90,9 @@ describe("core boundary", () => {
     expect(violations).toEqual([]);
   });
 
-  test("the Anthropic SDK is used only under src/cli", () => {
+  test("the Anthropic SDKs are used only under src/cli", () => {
     const files = [...listTs(join(ROOT, "src")), ...studioFiles()].filter((f) => !relative(ROOT, f).startsWith("src/cli/"));
-    const offenders = files.filter((f) => /["']@anthropic-ai\/sdk/.test(readFileSync(f, "utf8"))).map((f) => relative(ROOT, f));
+    const offenders = files.filter((f) => /["']@anthropic-ai\/(sdk|claude-agent-sdk)/.test(readFileSync(f, "utf8"))).map((f) => relative(ROOT, f));
     expect(offenders).toEqual([]);
   });
 

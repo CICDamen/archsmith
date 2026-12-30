@@ -28,6 +28,10 @@ The server owns the conversation and runs each turn with `client.beta.messages.t
 - Managed Agents would host the loop and a sandbox, but the tools here only touch the editor text held by the local studio, so a remote sandbox adds nothing.
 - Calling the API from the browser would expose the key.
 
+### 1a. A second backend runs on a Claude subscription
+With `CLAUDE_CODE_OAUTH_TOKEN` set (from `claude setup-token`), the server runs each turn through the Claude Agent SDK instead, which drives Claude Code and accepts a subscription token; the Messages API does not. The same tools are offered as an in-process MCP server, with Claude Code's built-in tools off (`tools: []`), no settings files, `permissionMode: "dontAsk"`, and an empty temporary working directory. Claude Code keeps the conversation, and the backend resumes it by session id; "New chat" drops the id. API credentials are removed from Claude Code's environment so the token is what it uses. Both backends implement one `ChatModel` interface over backend-neutral tool definitions, so the session, endpoints and page don't know which one runs.
+*Trade-off:* Anthropic's terms say Agent SDK products should use API keys rather than subscription logins. archsmith is a single-user local tool, so this is the user's choice, documented, and may stop working; unsetting the token falls back to the API.
+
 ### 2. Model settings
 - Model `claude-opus-5-6`, overridable with `ARCHSMITH_MODEL`.
 - Adaptive thinking (the model's default) and `output_config.effort: "medium"`, set explicitly.

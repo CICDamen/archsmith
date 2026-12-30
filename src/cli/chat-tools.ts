@@ -1,5 +1,3 @@
-import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
-import type { BetaRunnableTool } from "@anthropic-ai/sdk/lib/tools/BetaRunnableTool";
 import * as z from "zod/v4";
 import { loadCatalog, type CatalogSource } from "../catalog/catalog.js";
 import { formatDiagnostic } from "../diagnostics.js";
@@ -48,13 +46,40 @@ const listCatalogInput = z.object({
   query: z.string().optional().describe("Case-insensitive text to match in the id, name or role."),
 });
 
+/** A chat tool, independent of the backend that offers it to the model. */
+export interface ChatTool {
+  name: string;
+  description: string;
+  input: z.ZodObject<z.ZodRawShape>;
+  /** Stream the input as it is generated: set for tools that take a whole spec or a long passage. */
+  eagerInput?: boolean;
+  /** Validates `input` against the schema, then runs the tool. */
+  run(input: unknown): Promise<string>;
+}
+
+function defineTool<S extends z.ZodRawShape>(def: {
+  name: string;
+  description: string;
+  input: z.ZodObject<S>;
+  eagerInput?: boolean;
+  run(args: z.infer<z.ZodObject<S>>): string | Promise<string>;
+}): ChatTool {
+  return {
+    name: def.name,
+    description: def.description,
+    input: def.input as unknown as z.ZodObject<z.ZodRawShape>,
+    ...(def.eagerInput ? { eagerInput: true } : {}),
+    run: async (input) => def.run(def.input.parse(input)),
+  };
+}
+
 /** The tools a chat turn may use: read and edit the spec text, and look up the catalog. */
-export function createChatTools(ctx: ChatToolContext): BetaRunnableTool<any>[] {
-  const readSpec = betaZodTool({
+export function createChatTools(ctx: ChatToolContext): ChatTool[] {
+  const readSpec = defineTool({
     name: "read_spec",
     description:
       "Read the current diagram spec (YAML) with line numbers. Line numbers are for orientation only; never include them in edits.",
-    inputSchema: z.object({}),
+    input: z.object({}),
     run: () => {
       ctx.onToolStart?.("read_spec", "Reading spec");
       const text = ctx.getText();
@@ -62,15 +87,15 @@ export function createChatTools(ctx: ChatToolContext): BetaRunnableTool<any>[] {
     },
   });
 
-  const replaceInSpec = betaZodTool({
+  const replaceInSpec = defineTool({
     name: "replace_in_spec",
     description:
       "Replace one exact passage of the spec with new text. old_text must appear exactly once in the spec, including indentation; include surrounding lines to make it unique. Returns whether the spec is valid after the edit, with every problem found.",
-    inputSchema: z.object({
+    input: z.object({
       old_text: z.string().min(1).describe("The exact text to replace. Must occur exactly once."),
       new_text: z.string().describe("The text to put in its place. Empty deletes old_text."),
     }),
-    eager_input_streaming: true,
+    eagerInput: true,
     run: async ({ old_text, new_text }) => {
       ctx.onToolStart?.("replace_in_spec", "Editing spec");
       const text = ctx.getText();
@@ -83,12 +108,12 @@ export function createChatTools(ctx: ChatToolContext): BetaRunnableTool<any>[] {
     },
   });
 
-  const writeSpec = betaZodTool({
+  const writeSpec = defineTool({
     name: "write_spec",
     description:
       "Replace the whole spec with new YAML. Use only for large restructurings or an empty spec; prefer replace_in_spec for targeted changes. Returns whether the spec is valid, with every problem found.",
-    inputSchema: z.object({ text: z.string().describe("The complete new spec YAML.") }),
-    eager_input_streaming: true,
+    input: z.object({ text: z.string().describe("The complete new spec YAML.") }),
+    eagerInput: true,
     run: async ({ text }) => {
       ctx.onToolStart?.("write_spec", "Rewriting spec");
       ctx.setText(text);
@@ -96,11 +121,11 @@ export function createChatTools(ctx: ChatToolContext): BetaRunnableTool<any>[] {
     },
   });
 
-  const listCatalog = betaZodTool({
+  const listCatalog = defineTool({
     name: "list_catalog",
     description:
       "List the services and group types the spec may use (built-in plus the user's catalog files), with id, name, kind, vendor and role. Use the id as `service:` in the spec. Filter to keep results short.",
-    inputSchema: listCatalogInput,
+    input: listCatalogInput,
     run: ({ vendor, role, kind, query }) => {
       ctx.onToolStart?.("list_catalog", "Looking up services");
       const catalog = loadCatalog(ctx.getCatalogs());

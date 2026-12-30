@@ -1,8 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { BetaMessageParam } from "@anthropic-ai/sdk/resources/beta/messages/messages";
-import type { BetaRunnableTool } from "@anthropic-ai/sdk/lib/tools/BetaRunnableTool";
+import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { CatalogSource } from "../catalog/catalog.js";
-import { createChatTools } from "./chat-tools.js";
+import { createChatTools, type ChatTool } from "./chat-tools.js";
 import { SPEC_FORMAT_DOC } from "./spec-format.generated.js";
 
 /** Events streamed to the page during a turn. */
@@ -23,11 +23,17 @@ export interface DisplayMessage {
   error?: { kind: ChatErrorKind; message: string };
 }
 
-/** One model turn: it may call tools many times and must report every completed message through `append`. */
+/**
+ * One model turn: it may call tools many times and must report every completed message through `append`.
+ * `history` ends with the user's `message`; a model that keeps its own conversation may use `message` alone.
+ */
 export interface ChatModel {
+  /** Forget any conversation the model keeps itself. */
+  reset?(): void;
   runTurn(args: {
+    message: string;
     history: readonly BetaMessageParam[];
-    tools: BetaRunnableTool<any>[];
+    tools: ChatTool[];
     signal: AbortSignal;
     onText(text: string): void;
     append(message: BetaMessageParam): void;
@@ -134,7 +140,15 @@ export class SdkChatModel implements ChatModel {
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
         system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
-        tools,
+        tools: tools.map((t) =>
+          betaZodTool({
+            name: t.name,
+            description: t.description,
+            inputSchema: t.input,
+            ...(t.eagerInput ? { eager_input_streaming: true } : {}),
+            run: (args) => t.run(args),
+          }),
+        ),
         messages: [...history],
       },
       { signal },
@@ -189,6 +203,7 @@ export class ChatSession {
 
   reset(): void {
     this.stop();
+    this.options.model.reset?.();
     this.generation++;
     this.history = [];
     this.display = [];
@@ -233,6 +248,7 @@ export class ChatSession {
     };
     try {
       const { stopReason } = await this.options.model.runTurn({
+        message,
         history: [...this.history, ...pending],
         tools,
         signal: controller.signal,

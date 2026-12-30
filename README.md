@@ -62,7 +62,7 @@ archsmith studio checkout.arch.yaml
 
 This opens a page at `http://127.0.0.1:4321/` with a draw.io preview of the spec and a chat with Claude. Describe a change ("add a queue between the API and the database") and Claude edits the spec while the preview redraws. The YAML editor opens with **Spec**. Changes stay unsaved until you press Ctrl+S (Cmd+S on macOS). Stop the studio with Ctrl+C.
 
-The chat needs Claude credentials: run `ant auth login`, or set `ANTHROPIC_API_KEY`. The rest of the studio works without them. The studio needs internet access for the preview and the chat. See [the studio guide](docs/studio.md).
+The chat needs Claude credentials: run `ant auth login`, set `ANTHROPIC_API_KEY`, or set `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) to use a Claude subscription. The rest of the studio works without them. The studio needs internet access for the preview and the chat. See [the studio guide](docs/studio.md).
 
 ## Commands
 

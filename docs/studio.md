@@ -63,6 +63,16 @@ export ANTHROPIC_API_KEY=<your key>
 archsmith studio examples/cloud-deployment.arch.yaml
 ```
 
+Or use your Claude subscription. Create a token with Claude Code and set it in the shell you start the studio from:
+
+```sh
+claude setup-token
+export CLAUDE_CODE_OAUTH_TOKEN=<the token it prints>
+archsmith studio examples/cloud-deployment.arch.yaml
+```
+
+With `CLAUDE_CODE_OAUTH_TOKEN` set, the chat runs through Claude Code (the Claude Agent SDK) instead of calling the Claude API directly, and the studio prints `Chat: Claude subscription, through Claude Code` when it starts. API credentials in the same shell are ignored for the chat. Anthropic's terms say products built on the Agent SDK should use API keys rather than subscription logins; archsmith is a personal tool, so subscription use is your choice and may stop working. Unset the token to go back to the Claude API.
+
 Restart the studio after you change credentials.
 
 ### Model and data
@@ -73,7 +83,7 @@ The chat uses `claude-opus-5-6`. To use another model, set `ARCHSMITH_MODEL`:
 ARCHSMITH_MODEL=claude-opus-5-5 archsmith studio examples/cloud-deployment.arch.yaml
 ```
 
-Each turn sends your messages, the spec text and the spec format guide to the Claude API. `claude-opus-5-6` requires 30-day data retention. If your organization uses zero data retention, set `ARCHSMITH_MODEL=claude-opus-5-5`.
+Each turn sends your messages, the spec text and the spec format guide to Claude. `claude-opus-5-6` requires 30-day data retention. If your organization uses zero data retention, set `ARCHSMITH_MODEL=claude-opus-5-5`.
 
 Claude's tools can only read and change the editor text and look up the catalog. They can't read or write files, so a spec that contains instructions can't make Claude reach anything else.
 

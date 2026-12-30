@@ -28,6 +28,7 @@
 - [x] 5.2 Build `App`, the top bar (file name, unsaved marker, problem count, Spec toggle, Save), `Canvas`, `SpecDrawer` (closed by default) and `ProblemsPopover` (click a problem to open the editor at its line) in Tailwind. Verify with `bun run build` and by opening the studio on each example
 - [ ] 5.3 Build `ChatPanel`: message list with streamed text and tool labels, composer (Enter sends, Shift+Enter adds a new line), Stop while running, New chat, setup instructions for `auth` errors, and plain messages for the other error kinds. Verify with the fake model wired in and by running a real turn against the API
 - [x] 5.4 Update `docs/studio.md` and the README for the new layout, the chat, credentials (`ant auth login`, or `ANTHROPIC_API_KEY`), `ARCHSMITH_MODEL`, data retention and the conversation's lifetime. Verify that every command in them runs as written
+- [x] 5.5 Add a chat backend on the Claude Agent SDK, chosen when `CLAUDE_CODE_OAUTH_TOKEN` is set, over backend-neutral tool definitions; document it with the terms note. Verify with unit tests for streaming, session resume and reset, error mapping and backend choice, and with one real Claude Code turn without credentials returning the `claude setup-token` message
 
 ## 6. Integration
 
