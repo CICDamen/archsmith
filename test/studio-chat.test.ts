@@ -23,7 +23,7 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-async function start(turns: Step[][]) {
+async function start(turns: Step[][], chatModelId?: string) {
   const model = new FakeModel(turns);
   server = await startStudioServer({
     specPath: join(dir, "spec.arch.yaml"),
@@ -31,6 +31,7 @@ async function start(turns: Step[][]) {
     port: 0,
     assetsDir: ASSETS,
     chatModel: model,
+    chatModelId,
   });
   return model;
 }
@@ -55,8 +56,8 @@ function raw(path: string, opts: { method?: string; host?: string; body?: string
 }
 
 const json = { type: "application/json" };
-const send = (message: string, specText = SPEC, onData?: (chunk: string) => void) =>
-  raw("/api/chat", { method: "POST", body: JSON.stringify({ message, specText }), ...json }, onData);
+const send = (message: string, specText = SPEC, onData?: (chunk: string) => void, model?: string) =>
+  raw("/api/chat", { method: "POST", body: JSON.stringify({ message, specText, model }), ...json }, onData);
 
 function parseEvents(body: string): ChatEvent[] {
   return body
@@ -65,7 +66,8 @@ function parseEvents(body: string): ChatEvent[] {
     .map((b) => JSON.parse(/^data: (.*)$/m.exec(b)![1]!) as ChatEvent);
 }
 
-const history = async () => JSON.parse((await raw("/api/chat")).body) as { messages: DisplayMessage[]; running: boolean };
+type ChatState = { messages: DisplayMessage[]; running: boolean; models: { id: string; name: string; note: string }[]; currentModel: string };
+const history = async () => JSON.parse((await raw("/api/chat")).body) as ChatState;
 
 describe("studio chat endpoints", () => {
   test("a turn streams tool, spec, text and done events and leaves the file alone", async () => {
@@ -124,5 +126,53 @@ describe("studio chat endpoints", () => {
     expect((await raw("/api/chat", { method: "POST", body: "{", ...json })).status).toBe(400);
     expect((await raw("/api/chat", { method: "PUT" })).status).toBe(405);
     expect(model.seen).toEqual([]);
+  });
+
+  test("a turn runs on the model it names, and the choice and per-reply models survive a reload", async () => {
+    const model = await start([[{ text: "Hi." }], [{ text: "Again." }]]);
+    const before = await history();
+    expect(before.currentModel).toBe("claude-opus-5-6");
+    expect(before.models.map((m) => m.name)).toEqual(["Claude Opus 5.6", "Claude Sonnet 5.6", "Claude Haiku 5.5", "Claude Fable 5.2"]);
+    await send("hello");
+    await send("more", SPEC, undefined, "claude-haiku-5-5");
+    expect(model.models).toEqual(["claude-opus-5-6", "claude-haiku-5-5"]);
+    const after = await history();
+    expect(after.currentModel).toBe("claude-haiku-5-5");
+    expect(after.messages.filter((m) => m.role === "assistant").map((m) => m.model)).toEqual(["claude-opus-5-6", "claude-haiku-5-5"]);
+  });
+
+  test("an unknown model gets 400 and no model call", async () => {
+    const model = await start([[{ text: "Hi." }]]);
+    const res = await send("hello", SPEC, undefined, "gpt-4");
+    expect(res.status).toBe(400);
+    expect(model.seen).toEqual([]);
+    expect((await history()).currentModel).toBe("claude-opus-5-6");
+  });
+
+  test("ARCHSMITH_MODEL outside the list starts the chat and joins the menu", async () => {
+    await start([], "claude-opus-5-5");
+    const { currentModel, models } = await history();
+    expect(currentModel).toBe("claude-opus-5-5");
+    expect(models.map((m) => m.id)).toContain("claude-opus-5-5");
+    expect(models).toHaveLength(5);
+  });
+
+  test("PUT /api/chat/model saves the choice for the next turns, and is refused mid-turn", async () => {
+    const model = await start([[{ text: "Working" }, { waitForAbort: true }], [{ text: "Hi." }]]);
+    const put = (m: string) => raw("/api/chat/model", { method: "PUT", body: JSON.stringify({ model: m }), ...json });
+    expect((await put("claude-fable-5-2")).status).toBe(204);
+    expect((await history()).currentModel).toBe("claude-fable-5-2");
+    expect((await put("gpt-4")).status).toBe(400);
+    expect((await raw("/api/chat/model", { method: "PUT", body: "model=x", type: "text/plain" })).status).toBe(415);
+
+    let firstChunk!: () => void;
+    const started = new Promise<void>((r) => (firstChunk = r));
+    const first = send("one", SPEC, () => firstChunk());
+    await started;
+    expect((await put("claude-haiku-5-5")).status).toBe(409);
+    await raw("/api/chat/stop", { method: "POST", body: "{}", ...json });
+    await first;
+    await send("two");
+    expect(model.models).toEqual(["claude-fable-5-2", "claude-fable-5-2"]);
   });
 });

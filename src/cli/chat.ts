@@ -3,6 +3,7 @@ import type { BetaMessageParam } from "@anthropic-ai/sdk/resources/beta/messages
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { CatalogSource } from "../catalog/catalog.js";
 import { createChatTools, type ChatTool } from "./chat-tools.js";
+import { chatModelList, type ChatModelInfo } from "./chat-models.js";
 import { SPEC_FORMAT_DOC } from "./spec-format.generated.js";
 
 /** Events streamed to the page during a turn. */
@@ -13,13 +14,15 @@ export type ChatEvent =
   | { type: "done"; stopReason: string }
   | { type: "error"; kind: ChatErrorKind; message: string };
 
-export type ChatErrorKind = "auth" | "rate_limit" | "network" | "refusal" | "step_limit" | "stopped" | "other";
+export type ChatErrorKind = "auth" | "rate_limit" | "network" | "refusal" | "step_limit" | "stopped" | "model_unavailable" | "other";
 
 /** A message as the chat panel shows it. */
 export interface DisplayMessage {
   role: "user" | "assistant";
   text: string;
   tools: string[];
+  /** The id of the model that wrote an assistant reply. */
+  model?: string;
   error?: { kind: ChatErrorKind; message: string };
 }
 
@@ -32,6 +35,8 @@ export interface ChatModel {
   reset?(): void;
   runTurn(args: {
     message: string;
+    /** The model to run this turn on. */
+    model: ChatModelInfo;
     history: readonly BetaMessageParam[];
     tools: ChatTool[];
     signal: AbortSignal;
@@ -52,7 +57,6 @@ export class ChatTurnError extends Error {
 }
 
 export const MAX_TOOL_STEPS = 12;
-export const DEFAULT_MODEL = "claude-opus-5-6";
 
 export const SYSTEM_PROMPT = `You edit architecture diagram specs for archsmith, a tool that turns a YAML spec into a draw.io diagram. The user sees the diagram update as you edit and talks to you in a chat next to it.
 
@@ -70,7 +74,17 @@ The spec format:
 
 ${SPEC_FORMAT_DOC}`;
 
-function describeError(e: unknown): { kind: ChatErrorKind; message: string } {
+export function modelUnavailable(model: ChatModelInfo, reason: string): string {
+  return `${model.name} isn't available for this account (${reason}). Pick another model from the menu.`;
+}
+
+/** Whether an API error says the request's model can't be used, rather than something else being wrong. */
+function rejectsModel(e: InstanceType<typeof Anthropic.APIError>, model: ChatModelInfo): boolean {
+  if (e instanceof Anthropic.NotFoundError) return true;
+  return e instanceof Anthropic.BadRequestError && (e.message.includes(model.id) || /retention/i.test(e.message));
+}
+
+function describeError(e: unknown, model: ChatModelInfo): { kind: ChatErrorKind; message: string } {
   if (e instanceof ChatTurnError) return { kind: e.kind, message: e.message };
   if (e instanceof Anthropic.APIUserAbortError) return { kind: "stopped", message: "Stopped." };
   if (e instanceof Anthropic.CredentialsError) return { kind: "auth", message: authHelp("No Claude credentials found.") };
@@ -82,6 +96,9 @@ function describeError(e: unknown): { kind: ChatErrorKind; message: string } {
   }
   if (e instanceof Anthropic.APIConnectionError) {
     return { kind: "network", message: "Couldn't reach the Claude API. Check your internet connection and try again." };
+  }
+  if (e instanceof Anthropic.APIError && rejectsModel(e, model)) {
+    return { kind: "model_unavailable", message: modelUnavailable(model, e.message) };
   }
   if (e instanceof Anthropic.APIError) return { kind: "other", message: `The Claude API returned an error: ${e.message}` };
   const message = e instanceof Error ? e.message : String(e);
@@ -118,27 +135,24 @@ export function closeInterruptedTurn(pending: BetaMessageParam[], partial: strin
 /** The default model: Claude through the SDK's tool runner, streaming. */
 export class SdkChatModel implements ChatModel {
   private client: Anthropic | undefined;
-  readonly model: string;
 
   /** The client is made on the first turn, so the studio starts without credentials. */
-  constructor(options: { client?: Anthropic; model?: string } = {}) {
+  constructor(options: { client?: Anthropic } = {}) {
     this.client = options.client;
-    this.model = options.model ?? DEFAULT_MODEL;
   }
 
-  async runTurn({ history, tools, signal, onText, append }: Parameters<ChatModel["runTurn"]>[0]) {
+  async runTurn({ model, history, tools, signal, onText, append }: Parameters<ChatModel["runTurn"]>[0]) {
     this.client ??= new Anthropic();
     const runner = this.client.beta.messages.toolRunner(
       {
-        model: this.model,
+        model: model.id,
         max_tokens: 64000,
         max_iterations: MAX_TOOL_STEPS,
         stream: true,
         thread: false,
         thinking: { type: "adaptive" },
-        output_config: { effort: "medium" },
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
+        output_config: { effort: model.effort },
+        ...(model.fallbacks ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const } : {}),
         system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
         tools: tools.map((t) =>
           betaZodTool({
@@ -176,6 +190,10 @@ export class SdkChatModel implements ChatModel {
 
 export interface ChatSessionOptions {
   model: ChatModel;
+  /** The models a turn may run on; defaults to the standard list. */
+  models?: readonly ChatModelInfo[];
+  /** The id of the model the session starts on; defaults to the first in `models`. */
+  initial?: string;
   getCatalogs(): CatalogSource[];
   sourceName: string;
 }
@@ -190,11 +208,31 @@ export class ChatSession {
   private controller: AbortController | null = null;
   // Bumped by reset, so a turn that ends after it never writes into the new conversation.
   private generation = 0;
+  readonly models: readonly ChatModelInfo[];
+  private current: ChatModelInfo;
 
-  constructor(private readonly options: ChatSessionOptions) {}
+  constructor(private readonly options: ChatSessionOptions) {
+    const defaults = chatModelList();
+    this.models = options.models ?? defaults.models;
+    const initial = options.initial ?? defaults.initial;
+    this.current = this.models.find((m) => m.id === initial) ?? this.models[0]!;
+  }
 
   get running(): boolean {
     return this.controller !== null;
+  }
+
+  /** The id of the model the next turn runs on. */
+  get currentModel(): string {
+    return this.current.id;
+  }
+
+  /** Picks the model for the next turns. Throws for an id outside `models` or while a turn runs. */
+  setModel(id: string): void {
+    if (this.controller) throw new Error("a chat turn is already running");
+    const model = this.models.find((m) => m.id === id);
+    if (!model) throw new Error(`unknown model: ${id}`);
+    this.current = model;
   }
 
   messages(): DisplayMessage[] {
@@ -220,7 +258,8 @@ export class ChatSession {
     this.controller = controller;
 
     let text = specText;
-    const reply: DisplayMessage = { role: "assistant", text: "", tools: [] };
+    const model = this.current;
+    const reply: DisplayMessage = { role: "assistant", text: "", tools: [], model: model.id };
     this.display.push({ role: "user", text: message, tools: [] }, reply);
 
     const tools = createChatTools({
@@ -249,6 +288,7 @@ export class ChatSession {
     try {
       const { stopReason } = await this.options.model.runTurn({
         message,
+        model,
         history: [...this.history, ...pending],
         tools,
         signal: controller.signal,
@@ -268,7 +308,7 @@ export class ChatSession {
       commit();
       emit({ type: "done", stopReason });
     } catch (e) {
-      const error = controller.signal.aborted ? { kind: "stopped" as const, message: "Stopped." } : describeError(e);
+      const error = controller.signal.aborted ? { kind: "stopped" as const, message: "Stopped." } : describeError(e, model);
       // Keep completed messages, so edits stay explained, and close the turn so the history stays valid.
       closeInterruptedTurn(pending, partial, error.message);
       commit();

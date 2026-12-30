@@ -90,7 +90,7 @@ export interface StudioDeps {
   stopSignal?: Promise<void>;
   /** Called once the server listens, with its URL. */
   onListening?: (url: string) => void;
-  /** The model behind the chat; by default Claude, picked by ARCHSMITH_MODEL (see defaultChatModel). */
+  /** The backend behind the chat; by default Claude (see defaultChatModel). */
   chatModel?: ChatModel;
 }
 
@@ -153,6 +153,7 @@ export async function runStudio(
       port,
       assetsDir: STUDIO_ASSETS,
       chatModel,
+      chatModelId: process.env.ARCHSMITH_MODEL,
     });
   } catch (e) {
     const err = e as NodeJS.ErrnoException;
@@ -177,6 +178,5 @@ export async function runStudio(
  * Claude subscription; otherwise it calls the Claude API with the SDK's credentials.
  */
 export function defaultChatModel(env: NodeJS.ProcessEnv): ChatModel {
-  const model = env.ARCHSMITH_MODEL || undefined;
-  return env.CLAUDE_CODE_OAUTH_TOKEN ? new AgentSdkChatModel({ model, env }) : new SdkChatModel({ model });
+  return env.CLAUDE_CODE_OAUTH_TOKEN ? new AgentSdkChatModel({ env }) : new SdkChatModel();
 }

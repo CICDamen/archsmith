@@ -58,7 +58,7 @@ describe("archsmith studio", () => {
     writeFileSync(join(dir, "spec.arch.yaml"), SPEC);
     const run = studio(["spec.arch.yaml", "--no-open", "--port", "0"]);
     const url = await waitForUrl(run);
-    expect(await (await fetch(`${url}api/chat`)).json()).toEqual({ messages: [], running: false });
+    expect(await (await fetch(`${url}api/chat`)).json()).toMatchObject({ messages: [], running: false, currentModel: "claude-opus-5-6" });
     const res = await fetch(`${url}api/chat`, {
       method: "POST",
       headers: { "content-type": "application/json" },

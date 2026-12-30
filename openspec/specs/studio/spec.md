@@ -7,11 +7,15 @@ Defines the local web studio: a spec editor with a live draw.io preview that red
 ## Requirements
 
 ### Requirement: Editor and live preview
-The studio page SHALL show the spec text in an editor next to a preview of the rendered diagram in draw.io's embedded editor. The preview SHALL show exactly the document that `archsmith render` produces for the same spec and catalogs.
+The studio page SHALL show a preview of the rendered diagram in draw.io's embedded editor as its main area, with the chat in a side panel. The spec text SHALL be available in an editor that is hidden by default and opened with a toggle. The preview SHALL show exactly the document that `archsmith render` produces for the same spec and catalogs.
 
 #### Scenario: Opening a valid spec
 - **WHEN** a user opens the studio for a valid spec
-- **THEN** the editor shows the spec text and the preview shows the rendered diagram
+- **THEN** the preview shows the rendered diagram, the chat panel is visible, and the spec editor is closed
+
+#### Scenario: Opening the spec editor
+- **WHEN** the user clicks the Spec toggle
+- **THEN** the editor opens beside the preview with the spec text, and clicking the toggle again closes it without losing unsaved edits
 
 #### Scenario: Preview matches the CLI
 - **WHEN** the preview has rendered a spec
@@ -29,15 +33,19 @@ The preview SHALL redraw after the user stops typing for a short pause (at most 
 - **THEN** the preview redraws once, after the user stops typing
 
 ### Requirement: Diagnostics in the studio
-When the spec or a catalog has errors, the studio SHALL list every diagnostic with its source, line, column, path and message, mark the affected lines in the editor, and keep showing the last diagram that rendered. The list SHALL clear once the spec renders again.
+When the spec or a catalog has errors, the studio SHALL show the number of problems in the top bar whether or not the editor is open, list every diagnostic with its source, line, column, path and message when the count is clicked, mark the affected lines when the editor is open, and keep showing the last diagram that rendered. The count and list SHALL clear once the spec renders again.
 
 #### Scenario: Unknown service
-- **WHEN** a user changes a node's service to `aws-s4`
-- **THEN** the studio lists the error with its line, column, path and "did you mean" suggestions, marks that line, and the preview keeps the previous diagram
+- **WHEN** a node's service changes to `aws-s4` while the editor is closed
+- **THEN** the top bar shows one problem, clicking it lists the error with its line, column, path and "did you mean" suggestions, and the preview keeps the previous diagram
+
+#### Scenario: Jump to a problem
+- **WHEN** the user clicks a problem in the list
+- **THEN** the editor opens if needed and the cursor moves to that line
 
 #### Scenario: Error fixed
-- **WHEN** the user corrects the service back to `aws-s3`
-- **THEN** the diagnostics list empties and the preview redraws
+- **WHEN** the service is corrected back to `aws-s3`
+- **THEN** the problem count disappears and the preview redraws
 
 ### Requirement: Saving to disk
 The studio SHALL save the editor text to the spec file when the user presses Ctrl+S (Cmd+S on macOS) or clicks Save, and SHALL show whether the editor holds unsaved changes. Saving SHALL be allowed while the spec has errors.

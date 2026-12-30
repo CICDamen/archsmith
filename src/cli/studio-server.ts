@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import { basename, dirname, join, resolve } from "node:path";
 import { ChatSession, SdkChatModel, type ChatEvent, type ChatModel } from "./chat.js";
+import { chatModelList } from "./chat-models.js";
 import { writeAtomic } from "./files.js";
 
 export interface StudioServerOptions {
@@ -17,8 +18,10 @@ export interface StudioServerOptions {
   assetsDir: string;
   /** How long a burst of file events must be quiet before the file is re-read. */
   settleMs?: number;
-  /** The model behind the chat. Defaults to Claude through the SDK. */
+  /** The backend behind the chat. Defaults to Claude through the SDK. */
   chatModel?: ChatModel;
+  /** The model the chat starts on (ARCHSMITH_MODEL); defaults to Claude Opus 5.6. */
+  chatModelId?: string;
 }
 
 export interface StudioServer {
@@ -135,6 +138,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
 
   const chat = new ChatSession({
     model: options.chatModel ?? new SdkChatModel(),
+    ...chatModelList(options.chatModelId),
     getCatalogs: () => catalogPaths.map((p, i) => ({ text: readOrNull(p) ?? "", name: options.catalogPaths[i]! })),
     sourceName: options.specPath,
   });
@@ -142,15 +146,20 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
   async function chatTurn(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const body = await readJson(req, res);
     if (!body) return;
-    const { message, specText } = body;
+    const { message, specText, model } = body;
     if (typeof message !== "string" || message.trim() === "" || typeof specText !== "string") {
-      sendText(res, 400, "expected { message: non-empty string, specText: string }");
+      sendText(res, 400, "expected { message: non-empty string, specText: string, model?: string }");
+      return;
+    }
+    if (model !== undefined && (typeof model !== "string" || !chat.models.some((m) => m.id === model))) {
+      sendText(res, 400, `unknown model; expected one of ${chat.models.map((m) => m.id).join(", ")}`);
       return;
     }
     if (chat.running) {
       sendText(res, 409, "a chat turn is already running");
       return;
     }
+    if (model !== undefined) chat.setModel(model);
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
     // A page that goes away mid-turn stops the turn rather than leaving it running unseen.
     res.on("close", () => {
@@ -161,6 +170,31 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
     };
     await chat.turn(message, specText, emit);
     res.end();
+  }
+
+  async function chatSetModel(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const body = await readJson(req, res);
+    if (!body) return;
+    const { model } = body;
+    if (typeof model !== "string" || !chat.models.some((m) => m.id === model)) {
+      sendText(res, 400, `unknown model; expected one of ${chat.models.map((m) => m.id).join(", ")}`);
+      return;
+    }
+    if (chat.running) {
+      sendText(res, 409, "the model can't change while a chat turn runs");
+      return;
+    }
+    chat.setModel(model);
+    res.writeHead(204).end();
+  }
+
+  function chatState() {
+    return {
+      messages: chat.messages(),
+      running: chat.running,
+      models: chat.models.map(({ id, name, note }) => ({ id, name, note })),
+      currentModel: chat.currentModel,
+    };
   }
 
   async function chatStop(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -241,10 +275,11 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
       else sendText(res, 500, (e as Error).message);
     };
     if (path === "/api/chat" && method === "POST") return void chatTurn(req, res).catch(fail);
-    if (path === "/api/chat" && method === "GET") return sendJson(res, 200, { messages: chat.messages(), running: chat.running });
+    if (path === "/api/chat" && method === "GET") return sendJson(res, 200, chatState());
     if (path === "/api/chat" && method === "DELETE") return chatReset(res);
     if (path === "/api/chat/stop" && method === "POST") return void chatStop(req, res).catch(fail);
-    if (asset || ["/api/state", "/api/spec", "/api/events", "/api/chat", "/api/chat/stop"].includes(path)) {
+    if (path === "/api/chat/model" && method === "PUT") return void chatSetModel(req, res).catch(fail);
+    if (asset || ["/api/state", "/api/spec", "/api/events", "/api/chat", "/api/chat/stop", "/api/chat/model"].includes(path)) {
       sendText(res, 405, "method not allowed");
       return;
     }

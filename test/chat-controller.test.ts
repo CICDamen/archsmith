@@ -1,24 +1,36 @@
 import { describe, expect, test } from "vitest";
-import { ChatController, EventStreamParser, TurnRejected, type ChatDeps, type ChatMessage } from "../studio/chat-controller.js";
+import { ChatController, EventStreamParser, TurnRejected, type ChatDeps, type ChatMessage, type ChatModelOption } from "../studio/chat-controller.js";
+
+const MODELS: ChatModelOption[] = [
+  { id: "claude-opus-5-6", name: "Claude Opus 5.6", note: "" },
+  { id: "claude-haiku-5-5", name: "Claude Haiku 5.5", note: "" },
+];
 
 const ev = (data: object) => `event: ${(data as { type: string }).type}\ndata: ${JSON.stringify(data)}\n\n`;
 
 /** A chat controller over a recorded response body, delivered in the given chunks. */
-function setup(chunks: string[] | (() => Promise<AsyncIterable<string>>), saved: ChatMessage[] = []) {
+function setup(
+  chunks: string[] | (() => Promise<AsyncIterable<string>>),
+  saved: ChatMessage[] = [],
+  setModel: (id: string) => Promise<void> = async () => {},
+) {
   const log: string[] = [];
+  const models: (string | undefined)[] = [];
   const specs: { text: string; turn: number }[] = [];
   let resets = 0;
   let stops = 0;
   const deps: ChatDeps = {
-    sendTurn: async (message, specText) => {
+    sendTurn: async (message, specText, model) => {
       log.push(`send:${message}:${specText}`);
+      models.push(model);
       if (typeof chunks === "function") return chunks();
       return (async function* () {
         yield* chunks;
       })();
     },
     stop: async () => void stops++,
-    load: async () => ({ messages: saved, running: false }),
+    load: async () => ({ messages: saved, running: false, models: MODELS, currentModel: "claude-opus-5-6" }),
+    setModel,
     reset: async () => void resets++,
     getSpecText: () => "SPEC",
     onTurnStart: (turn) => log.push(`start:${turn}`),
@@ -27,7 +39,7 @@ function setup(chunks: string[] | (() => Promise<AsyncIterable<string>>), saved:
     onChange: () => {},
   };
   const chat = new ChatController(deps);
-  return { chat, log, specs, counts: () => ({ resets, stops }) };
+  return { chat, log, specs, models, counts: () => ({ resets, stops }) };
 }
 
 describe("event stream parser", () => {
@@ -131,5 +143,51 @@ describe("chat controller", () => {
     await chat.send("one");
     await chat.send("two");
     expect(specs.map((s) => s.turn)).toEqual([1, 2]);
+  });
+
+  test("restore loads the models and the current choice, and a turn sends and labels its model", async () => {
+    const { chat, models } = setup([ev({ type: "done", stopReason: "end_turn" })]);
+    await chat.restore();
+    expect(chat.state.models).toEqual(MODELS);
+    expect(chat.state.model).toBe("claude-opus-5-6");
+    await chat.send("hi");
+    expect(models).toEqual(["claude-opus-5-6"]);
+    expect(chat.state.messages[1]!.model).toBe("claude-opus-5-6");
+  });
+
+  test("selecting a model saves it, and the next turn runs on it", async () => {
+    const saved: string[] = [];
+    const { chat, models } = setup([ev({ type: "done", stopReason: "end_turn" })], [], async (id) => void saved.push(id));
+    await chat.restore();
+    await chat.selectModel("claude-haiku-5-5");
+    await chat.selectModel("gpt-4");
+    expect(saved).toEqual(["claude-haiku-5-5"]);
+    expect(chat.state.model).toBe("claude-haiku-5-5");
+    await chat.send("rename it");
+    expect(models).toEqual(["claude-haiku-5-5"]);
+  });
+
+  test("the model can't change during a turn, and a failed save keeps the old choice", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const { chat } = setup(
+      async () =>
+        (async function* () {
+          await gate;
+          yield ev({ type: "done", stopReason: "end_turn" });
+        })(),
+      [],
+      async () => {
+        throw new Error("409");
+      },
+    );
+    await chat.restore();
+    const turn = chat.send("go");
+    await chat.selectModel("claude-haiku-5-5");
+    expect(chat.state.model).toBe("claude-opus-5-6");
+    release();
+    await turn;
+    await chat.selectModel("claude-haiku-5-5");
+    expect(chat.state.model).toBe("claude-opus-5-6");
   });
 });

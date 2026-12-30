@@ -1,6 +1,7 @@
 import { ArrowUp, Square, SquarePen, Wrench } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import type { ChatController, ChatMessage, ChatState } from "../chat-controller.js";
+import type { ChatController, ChatMessage, ChatModelOption, ChatState } from "../chat-controller.js";
+import { ModelMenu } from "./ModelMenu.js";
 
 const SUGGESTIONS = [
   "Add a queue between the API and the database",
@@ -40,6 +41,9 @@ export function ChatPanel({ chat, state }: { chat: ChatController; state: Readon
     <section aria-label="Chat" className="flex h-[45%] shrink-0 flex-col border-t border-rule bg-white md:h-auto md:w-[400px] md:border-l md:border-t-0">
       <div className="flex h-10 shrink-0 items-center border-b border-rule px-4">
         <span className="text-sm font-medium">Chat with Claude</span>
+        <div className="ml-2">
+          <ModelMenu models={state.models} current={state.model} disabled={state.running} onSelect={(id) => void chat.selectModel(id)} />
+        </div>
         <button
           type="button"
           onClick={() => void chat.newChat()}
@@ -77,7 +81,7 @@ export function ChatPanel({ chat, state }: { chat: ChatController; state: Readon
           <ol className="flex flex-col gap-5">
             {state.messages.map((m, i) => (
               <li key={i}>
-                <Message message={m} working={state.running && i === state.messages.length - 1} />
+                <Message message={m} models={state.models} working={state.running && i === state.messages.length - 1} />
               </li>
             ))}
           </ol>
@@ -124,7 +128,7 @@ export function ChatPanel({ chat, state }: { chat: ChatController; state: Readon
   );
 }
 
-function Message({ message, working }: { message: ChatMessage; working: boolean }) {
+function Message({ message, models, working }: { message: ChatMessage; models: readonly ChatModelOption[]; working: boolean }) {
   if (message.role === "user") {
     return (
       <div className="ml-8 whitespace-pre-wrap rounded-lg bg-cobalt-soft px-3 py-2 text-sm leading-relaxed text-ink">{message.text}</div>
@@ -145,6 +149,7 @@ function Message({ message, working }: { message: ChatMessage; working: boolean 
       {message.text && <p className="whitespace-pre-wrap">{message.text}</p>}
       {working && !message.text && <p className="text-graphite">Working…</p>}
       {message.error && <ChatError error={message.error} />}
+      {message.model && <p className="text-[11px] text-graphite">{models.find((m) => m.id === message.model)?.name ?? message.model}</p>}
     </div>
   );
 }
