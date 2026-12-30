@@ -1,7 +1,9 @@
-import { ArrowUp, Square, SquarePen, Wrench } from "lucide-react";
+import { ArrowUp, RotateCcw, Square, SquarePen, Wrench } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { ChatController, ChatMessage, ChatModelOption, ChatState } from "../chat-controller.js";
+import { retryMessage, type FeedbackRecord, type Rating } from "../feedback-controller.js";
 import { ModelMenu } from "./ModelMenu.js";
+import { RatingButtons } from "./RatingButtons.js";
 import { replyParts } from "../reply-text.js";
 
 const SUGGESTIONS = [
@@ -10,7 +12,15 @@ const SUGGESTIONS = [
   "Which services does this diagram use?",
 ];
 
-export function ChatPanel({ chat, state }: { chat: ChatController; state: Readonly<ChatState> }) {
+interface Props {
+  chat: ChatController;
+  state: Readonly<ChatState>;
+  /** The rating saved for a turn, if any. */
+  recordFor(turnId: string): FeedbackRecord | undefined;
+  onRate(turnId: string, rating: Rating): void;
+}
+
+export function ChatPanel({ chat, state, recordFor, onRate }: Props) {
   const [draft, setDraft] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -80,11 +90,31 @@ export function ChatPanel({ chat, state }: { chat: ChatController; state: Readon
           </div>
         ) : (
           <ol className="flex flex-col gap-5">
-            {state.messages.map((m, i) => (
-              <li key={i}>
-                <Message message={m} models={state.models} working={state.running && i === state.messages.length - 1} />
-              </li>
-            ))}
+            {state.messages.map((m, i) => {
+              const last = i === state.messages.length - 1;
+              const record = m.turnId ? recordFor(m.turnId) : undefined;
+              const retry = last && !state.running && record?.rating === "bad" && record.comment ? record.comment : undefined;
+              return (
+                <li key={i}>
+                  <Message message={m} models={state.models} working={state.running && last} />
+                  {m.role === "assistant" && m.turnId && !(state.running && last) && (
+                    <div className="mt-1.5 flex items-center gap-2">
+                      <RatingButtons size="sm" subject="this reply" current={record?.rating ?? m.rating} onRate={(r) => onRate(m.turnId!, r)} />
+                      {retry && (
+                        <button
+                          type="button"
+                          onClick={() => void chat.send(retryMessage(retry))}
+                          className="flex items-center gap-1 rounded-md border border-rule px-2 py-0.5 text-xs text-ink hover:border-cobalt hover:text-cobalt"
+                        >
+                          <RotateCcw className="size-3" aria-hidden="true" />
+                          Retry with this feedback
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ol>
         )}
       </div>
@@ -173,7 +203,7 @@ function ReplyText({ text }: { text: string }) {
   );
 }
 
-function ChatError({ error }: { error: NonNullable<ChatMessage["error"]> }) {
+export function ChatError({ error }: { error: NonNullable<ChatMessage["error"]> }) {
   if (error.kind === "auth") {
     return (
       <div className="rounded-lg border border-rule p-3">

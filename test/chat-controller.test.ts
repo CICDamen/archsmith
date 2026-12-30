@@ -190,4 +190,16 @@ describe("chat controller", () => {
     await chat.selectModel("claude-haiku-5-5");
     expect(chat.state.model).toBe("claude-opus-5-6");
   });
+
+  test("a finished turn takes the server's turn id, so its reply can be rated", async () => {
+    const { chat } = setup([ev({ type: "text", text: "Hi" }) + ev({ type: "done", stopReason: "end_turn", turnId: "abc123" })]);
+    await chat.send("hello");
+    expect(chat.state.messages[1]).toMatchObject({ role: "assistant", turnId: "abc123" });
+  });
+
+  test("a failed turn keeps its turn id", async () => {
+    const { chat } = setup([ev({ type: "error", kind: "stopped", message: "Stopped.", turnId: "t1" })]);
+    await chat.send("hello");
+    expect(chat.state.messages[1]).toMatchObject({ turnId: "t1", error: { kind: "stopped" } });
+  });
 });

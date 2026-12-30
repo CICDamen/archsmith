@@ -142,6 +142,7 @@ describe("rating a chat turn", () => {
     expect(r).toMatchObject({ subject: "turn", key: `turn:${turnId}`, message: "use dynamodb", reply: "Switched to DynamoDB.", model: "claude-opus-5-6" });
     expect(readFileSync(join(dir, ".archsmith", r.files.before!), "utf8")).toBe(SPEC);
     expect(readFileSync(join(dir, ".archsmith", r.files.spec), "utf8")).toBe(SPEC.replace("aws-rds", "aws-dynamodb"));
+    expect((await raw(`/api/feedback/${r.id}/before`)).body).toBe(SPEC);
   });
 
   test("the saved rating shows in the chat, and flipping it replaces it", async () => {
@@ -167,6 +168,7 @@ describe("feedback list", () => {
     const b = await rate({ subject: "diagram", specText: `${SPEC}# v2\n`, rating: "bad" });
     expect((await list()).map((r) => r.id)).toEqual([b.id, a.id]);
     expect((await raw(`/api/feedback/${a.id}/spec`)).body).toBe(SPEC);
+    expect((await raw(`/api/feedback/${a.id}/before`)).status).toBe(404);
     expect((await raw(`/api/feedback/${a.id}`, { method: "DELETE" })).status).toBe(204);
     expect((await list()).map((r) => r.id)).toEqual([b.id]);
     expect(existsSync(join(dir, ".archsmith", a.files.spec))).toBe(false);

@@ -12,8 +12,8 @@ export type ChatEvent =
   | { type: "text"; text: string }
   | { type: "tool"; name: string; label: string }
   | { type: "spec"; text: string }
-  | { type: "done"; stopReason: string }
-  | { type: "error"; kind: ChatErrorKind; message: string };
+  | { type: "done"; stopReason: string; turnId: string }
+  | { type: "error"; kind: ChatErrorKind; message: string; turnId: string };
 
 export type ChatErrorKind = "auth" | "rate_limit" | "network" | "refusal" | "step_limit" | "stopped" | "model_unavailable" | "other";
 
@@ -356,14 +356,14 @@ export class ChatSession {
       // Some backends, such as Claude Code, end an aborted turn with a normal result instead of throwing.
       if (controller.signal.aborted) throw new ChatTurnError("stopped", "Stopped.");
       commit();
-      emit({ type: "done", stopReason });
+      emit({ type: "done", stopReason, turnId });
     } catch (e) {
       const error = controller.signal.aborted ? { kind: "stopped" as const, message: "Stopped." } : describeError(e, model);
       // Keep completed messages, so edits stay explained, and close the turn so the history stays valid.
       closeInterruptedTurn(pending, partial, error.message);
       commit();
       reply.error = error;
-      emit({ type: "error", ...error });
+      emit({ type: "error", ...error, turnId });
     } finally {
       this.controller = null;
       if (generation === this.generation) {

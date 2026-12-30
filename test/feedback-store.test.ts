@@ -104,4 +104,19 @@ describe("feedback store", () => {
     store.markSeen(["c"]);
     expect([...store.seen()].sort()).toEqual(["a", "b", "c"]);
   });
+
+  test("the studio guide documents every field of a full record", () => {
+    const store = new FeedbackStore(dir);
+    store.save(
+      rating({ subject: "turn", key: "turn:t1", before: "b\n", model: "m", message: "m", reply: "r", comment: "c", tags: ["layout"], elements: ["api"] }),
+    );
+    const written = Object.keys(JSON.parse(readFileSync(join(dir, "feedback.jsonl"), "utf8").trim()) as object);
+    const guide = readFileSync(join(import.meta.dirname, "..", "docs", "studio.md"), "utf8");
+    const table = guide.slice(guide.indexOf("A record in `feedback.jsonl`")).split("\n\n")[1]!;
+    const documented = table
+      .split("\n")
+      .slice(2)
+      .flatMap((row) => [...row.split("|")[1]!.matchAll(/`([a-zA-Z]+)`/g)].map((m) => m[1]!));
+    expect(documented.sort()).toEqual(written.sort());
+  });
 });

@@ -450,12 +450,12 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
     if (path === "/api/chat/model" && method === "PUT") return void chatSetModel(req, res).catch(fail);
     if (path === "/api/feedback" && method === "POST") return void saveFeedback(req, res).catch(fail);
     if (path === "/api/feedback" && method === "GET") return sendJson(res, 200, { records: store.list(), dir: store.dir });
-    const item = /^\/api\/feedback\/([^/]+)(\/spec)?$/.exec(path);
+    const item = /^\/api\/feedback\/([^/]+)(?:\/(spec|before))?$/.exec(path);
     if (item) {
       const id = item[1]!;
       if (!FEEDBACK_ID.test(id)) return sendText(res, 404, "not found");
       if (item[2] && method === "GET") {
-        const text = store.snapshot(id, "spec");
+        const text = store.snapshot(id, item[2] as "spec" | "before");
         return text === undefined ? sendText(res, 404, "not found") : sendText(res, 200, text);
       }
       if (!item[2] && method === "DELETE") return store.delete(id) ? void res.writeHead(204).end() : sendText(res, 404, "not found");

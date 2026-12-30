@@ -2,7 +2,7 @@
 
 ## Context
 
-This builds on the `web-app` change (branch `openspec/web-app`), which isn't archived yet. Relevant parts:
+This builds on the studio from the archived `web-app` change, with the model menu from `chat-model-choice` and the icon packs from `icon-packs`. Relevant parts:
 
 - `src/cli/studio-server.ts` serves the page, the spec endpoints and the chat endpoints, and checks every request against the local-only Host rules. The chat tools already call the core's `renderSpec` there to validate edits.
 - `src/cli/chat.ts` holds `ChatSession` (one conversation per studio process, append-only model history plus display messages) and `SYSTEM_PROMPT`, sent as one cached system block. `SdkChatModel` (API) and `AgentSdkChatModel` (`src/cli/agent-chat.ts`, subscription token) both implement `ChatModel`. The agent backend passes `systemPrompt` on every `query` and resumes by session id.
@@ -29,7 +29,7 @@ See proposal.md for why, and `specs/diagram-feedback`, `specs/spec-chat` and `sp
 ## Decisions
 
 ### 1. Turn records live in `ChatSession`
-Each display message for an assistant reply gets a `turnId` (random, short). `ChatSession` keeps a side map `turnId → { message, reply, specBefore, specAfter, model }`, filled when the turn ends (including stopped and failed turns). `GET /api/chat` returns `turnId` and, for each turn, the rating saved for it, so the page can show selected thumbs after a reload. The map is reset with "New chat", as the rest of the conversation is.
+Each display message for an assistant reply gets a `turnId` (random, short). `ChatSession` keeps a side map `turnId → { message, reply, specBefore, specAfter, model }`, filled when the turn ends (including stopped and failed turns). The `done` and `error` events of a turn carry its `turnId`, so the page can rate a reply as soon as it ends. `GET /api/chat` returns `turnId` and, for each turn, the rating saved for it, so the page can show selected thumbs after a reload. The map is reset with "New chat", as the rest of the conversation is.
 *Alternative:* have the page send before/after text with the rating. The page doesn't know the text before a turn once undo history moves, and the server already has both, so it's simpler and harder to get wrong on the server.
 
 ### 2. The server builds every snapshot
@@ -71,6 +71,7 @@ Both sit behind a `LessonProposer` interface next to `ChatModel`, picked the sam
 | `POST /api/feedback` | save or replace a rating; returns the record |
 | `GET /api/feedback` | list records, newest first |
 | `GET /api/feedback/:id/spec` | the stored spec snapshot, as text |
+| `GET /api/feedback/:id/before` | for a turn, the spec before it, as text |
 | `DELETE /api/feedback/:id` | delete a record and its snapshots |
 | `GET /api/lessons` / `PUT /api/lessons` | read and save `lessons.md` as `{ text }` |
 | `POST /api/lessons/propose` | start a learn run |
@@ -81,7 +82,7 @@ All go through the existing Host check, and every `POST` and `PUT` needs `applic
 ### 7. Page
 - `TopBar`: thumbs up and down next to the problem count, plus a Feedback button that opens a `FeedbackPanel` drawer (list, lessons editor, "Learn from feedback" with proposals to accept, edit or reject).
 - `ChatPanel`: thumbs under each assistant reply. A down rating on the latest turn with a comment shows "Retry with this feedback", which sends `Feedback on your last change: <comment>` through the normal send path (spec: Retry a turn with feedback).
-- `FeedbackDialog`: comment, tag chips, element picker. The picker lists ids and labels parsed from the spec by the core's parser, which the page already runs.
+- `FeedbackDialog`: comment, tag chips, element picker. A thumbs down saves the bare bad rating first, so skipping the dialog keeps it, and saving details replaces it. Clicking the selected thumbs down again reopens the details instead of saving a bare rating over them. The picker lists the ids and labels of the stored spec (and, for a turn, the spec before it), parsed in the page with the core's parser and `specElements` from `src/spec/elements.ts`, so they match the ids the server accepts.
 - A DOM-free `studio/feedback-controller.ts` holds records, the open learn run and the lessons text, with unit tests, in the same pattern as `chat-controller.ts`.
 
 ### 8. `--feedback-dir`

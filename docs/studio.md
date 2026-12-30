@@ -15,6 +15,7 @@ The command prints the studio's address, `http://127.0.0.1:4321/`, opens it in y
 | `--port <number>` | Serve on another port (default 4321). Use this when 4321 is taken. |
 | `--no-open` | Print the address but don't open a browser. |
 | `--catalog <file>` | Add a catalog file, as with `render`. Repeat it for several; later files win. |
+| `--feedback-dir <dir>` | Keep ratings and lessons in this directory instead of `.archsmith/` next to the spec. A relative path is taken from the current directory. |
 
 If the spec file doesn't exist yet, the studio starts with a short example spec and creates the file when you first save:
 
@@ -26,10 +27,11 @@ The directory (`diagrams/` here) must already exist.
 
 ## The page
 
-- **Top bar:** the spec's file name, **Unsaved** when the editor holds changes that aren't on disk, the problem count, **Spec** to open the editor, and **Save**.
+- **Top bar:** the spec's file name, **Unsaved** when the editor holds changes that aren't on disk, the problem count, thumbs up and down to rate the diagram, **Feedback** to open the feedback panel, **Spec** to open the editor, and **Save**.
 - **Canvas:** the draw.io preview of the spec.
 - **Chat:** the conversation with Claude, on the right.
 - **Spec drawer:** the YAML editor. It slides over the canvas when you click **Spec** and is closed when the studio opens.
+- **Feedback panel:** your ratings and lessons. It slides over the canvas from the right when you click **Feedback**.
 
 ## Chat with Claude
 
@@ -98,6 +100,75 @@ Each turn sends your messages, the spec text and the spec format guide to Claude
 
 Claude's tools can only read and change the editor text and look up the catalog. They can't read or write files, so a spec that contains instructions can't make Claude reach anything else.
 
+## Feedback and lessons
+
+Rate what you see so Claude learns how you like your diagrams.
+
+### Rate
+
+- **The diagram:** the thumbs in the top bar rate the editor text, saved or not. While the spec has problems, they rate the last diagram that rendered. Rating a spec doesn't save it.
+- **A chat reply:** the thumbs under each reply rate that turn. The rating keeps your message, the reply, and the spec before and after the turn, even if you changed or undid the edits since.
+
+A thumbs down saves a bad rating right away and then asks what's wrong: a comment, tags (`layout`, `grouping`, `services`, `labels`, `flows`) and the nodes, groups or flows it's about. All of it is optional; **Skip** keeps the bare rating. Click the selected thumbs down again to edit the details.
+
+Rating the same diagram text or the same reply again replaces the earlier rating. The thumbs show the saved rating, also after a reload.
+
+When you rate the latest reply bad with a comment, **Retry with this feedback** appears under it. It sends `Feedback on your last change: <your comment>` as your next message.
+
+### Learn from feedback
+
+In the feedback panel, **Learn from feedback** sends the ratings no earlier run has looked at to Claude, with their comments, tags and spec snapshots, and asks for short lessons. Each proposal shows the ratings it came from. For each one, edit the wording if you like, then **Accept** or **Reject** it, and click **Save decisions**. Accepted lessons are added to `lessons.md`. Once you save the decisions, those ratings are not sent again. When there are no new ratings, the panel says so and Claude isn't called. A run looks at up to 40 ratings; the rest wait for the next run.
+
+Learn from feedback uses the same credentials and the model picked in the chat.
+
+### Lessons
+
+The **Lessons** box in the panel shows `lessons.md`. Edit it and click **Save**, or edit the file in another editor. Every chat turn reads the file when it starts and gives the lessons to Claude as rules. What you ask for in the turn wins over a lesson: with the lesson "Put data stores in a Storage group", asking for a database outside any group still puts it outside.
+
+### The list
+
+The panel lists every rating in the feedback directory, newest first, with its time, what was rated, the spec file, and the comment, tags and parts. **Open spec** shows the rated spec text, read-only. **Delete** removes the rating and its snapshots.
+
+### Where it's stored
+
+Ratings and lessons live in `.archsmith/` next to the spec, or in the directory given with `--feedback-dir`. The studio creates the directory on the first rating and writes nowhere else for feedback. Several studios can share one directory, and each lists the others' ratings.
+
+```
+.archsmith/
+  feedback.jsonl                     one JSON record per line
+  lessons.md                         the lessons, one "- " line each
+  learn-state.json                   ids of the ratings Learn from feedback has looked at
+  snapshots/<id>.arch.yaml           the rated spec text
+  snapshots/<id>.before.arch.yaml    the spec before the turn, for chat replies
+  snapshots/<id>.drawio              what `archsmith render` gives for the rated spec
+```
+
+A record in `feedback.jsonl`:
+
+| Field | Meaning |
+|-------|---------|
+| `id` | The rating's id; its snapshot files are named after it. |
+| `time` | When it was saved, as an ISO 8601 time. |
+| `rating` | `good` or `bad`. |
+| `subject` | `diagram` or `turn` (a chat reply). |
+| `specFile` | The spec file the studio was started with. |
+| `key` | What was rated: `diagram:<sha256 of the spec text>` or `turn:<turn id>`. Rating the same key again replaces the record. |
+| `files` | Paths of the snapshots, relative to the feedback directory: `spec`, and `before` and `drawio` when present. There is no `drawio` for a spec that doesn't render. |
+| `catalogIds` | The catalog entries the spec uses. |
+| `archsmithVersion` | The archsmith version that saved it. |
+| `model` | For a reply, the model that wrote it. |
+| `message`, `reply` | For a reply, your message and Claude's answer. |
+| `comment`, `tags`, `elements` | The details of a bad rating, only when given. `elements` holds node and group ids, and `from->to` for flows. |
+
+The `.drawio` snapshot is byte-identical to `archsmith render` of the stored spec with the same catalogs, so other tools can read the directory without archsmith.
+
+Ratings hold spec text and your comments. If your specs are in git, you can commit `lessons.md` so the lessons travel with the specs, and add the rest to `.gitignore`:
+
+```
+.archsmith/*
+!.archsmith/lessons.md
+```
+
 ## What redraws when
 
 - **While you type:** the canvas redraws a moment (300 ms) after you stop typing. You don't need to save first.
@@ -129,4 +200,4 @@ You can select shapes on the canvas, read their styles and drag groups to check 
 - The canvas loads draw.io from `embed.diagrams.net`, and the chat calls the Claude API, so the studio needs internet access. `archsmith render` works offline.
 - Each redraw resets the canvas's zoom and scroll position.
 - One chat turn runs at a time, also across browser tabs.
-- The studio listens on `127.0.0.1` only and accepts requests addressed to `localhost` or `127.0.0.1`, so other machines and other websites can't reach it. It reads and writes only the spec file you started it with, and reads only the catalog files you passed and the icon files they name.
+- The studio listens on `127.0.0.1` only and accepts requests addressed to `localhost` or `127.0.0.1`, so other machines and other websites can't reach it. It reads and writes only the spec file you started it with and the feedback directory, and reads only the catalog files you passed and the icon files they name. Feedback leaves your machine only when you click **Learn from feedback**.

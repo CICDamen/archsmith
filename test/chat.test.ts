@@ -213,9 +213,10 @@ describe("turn records", () => {
   test("an editing turn keeps the spec before and after, the message, reply and model", async () => {
     const model = new FakeModel([[{ tool: { name: "replace_in_spec", input: { old_text: "aws-lambda", new_text: "aws-rds" } } }, { text: "Swapped." }]]);
     const s = session(model);
-    await turn(s, "use a database");
+    const events = await turn(s, "use a database");
     const reply = s.messages()[1]!;
     expect(reply.turnId).toMatch(/^[a-f0-9]{12}$/);
+    expect(events.at(-1)).toEqual({ type: "done", stopReason: "end_turn", turnId: reply.turnId });
     expect(s.turnRecord(reply.turnId!)).toEqual({
       turnId: reply.turnId,
       message: "use a database",

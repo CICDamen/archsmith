@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { loadCatalog, type CatalogSource } from "../catalog/catalog.js";
 import { renderSpec, VERSION } from "../index.js";
-import { parseSpec, type DiagramSpec } from "../spec/spec.js";
+import { specElements } from "../spec/elements.js";
+import { parseSpec } from "../spec/spec.js";
 
 /** What a rating keeps besides the spec text: the rendered document and the catalog ids used. */
 export interface Snapshot {
@@ -11,19 +12,6 @@ export interface Snapshot {
   /** Ids a rating may point at: node and group ids, and `from->to` for flows. */
   elements: string[];
   archsmithVersion: string;
-}
-
-export function flowElementId(flow: { from: string; to: string }): string {
-  return `${flow.from}->${flow.to}`;
-}
-
-/** The ids and labels of a spec's nodes, groups and flows, for picking what a rating is about. */
-export function specElements(spec: DiagramSpec): { id: string; kind: "node" | "group" | "flow"; label: string }[] {
-  return [
-    ...spec.nodes.map((n) => ({ id: n.id, kind: "node" as const, label: n.label ?? n.id })),
-    ...spec.groups.map((g) => ({ id: g.id, kind: "group" as const, label: g.label ?? g.id })),
-    ...spec.flows.map((f) => ({ id: flowElementId(f), kind: "flow" as const, label: f.label ?? flowElementId(f) })),
-  ];
 }
 
 export async function snapshotOf(specText: string, catalogs: readonly CatalogSource[], sourceName: string): Promise<Snapshot> {

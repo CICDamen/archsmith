@@ -83,10 +83,12 @@ describe("studio controller", () => {
     await vi.advanceTimersByTimeAsync(300);
     expect(controller.state.diagnostics).toHaveLength(1);
     expect(controller.state.xml).toBe("xml:a");
+    expect(controller.state.renderedText).toBe("a");
     controller.edit("a fixed");
     await vi.advanceTimersByTimeAsync(300);
     expect(controller.state.diagnostics).toEqual([]);
     expect(controller.state.xml).toBe("xml:a fixed");
+    expect(controller.state.renderedText).toBe("a fixed");
   });
 
   test("save writes the editor text and clears dirty, also with errors", async () => {
