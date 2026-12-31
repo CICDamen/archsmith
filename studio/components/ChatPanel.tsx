@@ -18,9 +18,11 @@ interface Props {
   /** The rating saved for a turn, if any. */
   recordFor(turnId: string): FeedbackRecord | undefined;
   onRate(turnId: string, rating: Rating): void;
+  /** Hide the panel on narrow screens, where it takes turns with the diagram. */
+  hiddenOnPhone?: boolean;
 }
 
-export function ChatPanel({ chat, state, recordFor, onRate }: Props) {
+export function ChatPanel({ chat, state, recordFor, onRate, hiddenOnPhone = false }: Props) {
   const [draft, setDraft] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -49,9 +51,12 @@ export function ChatPanel({ chat, state, recordFor, onRate }: Props) {
   };
 
   return (
-    <section aria-label="Chat" className="flex h-[45%] shrink-0 flex-col border-t border-rule bg-white md:h-auto md:w-[400px] md:border-l md:border-t-0">
+    <section
+      aria-label="Chat"
+      className={`flex min-h-0 flex-1 flex-col bg-white md:w-[400px] md:flex-none md:border-l md:border-rule ${hiddenOnPhone ? "max-md:hidden" : ""}`}
+    >
       <div className="flex h-10 shrink-0 items-center border-b border-rule px-4">
-        <span className="text-sm font-medium">Chat with Claude</span>
+        <span className="shrink-0 text-sm font-medium">Chat with Claude</span>
         <div className="ml-2">
           <ModelMenu models={state.models} current={state.model} disabled={state.running} onSelect={(id) => void chat.selectModel(id)} />
         </div>

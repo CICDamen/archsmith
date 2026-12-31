@@ -32,9 +32,9 @@ export function ProblemsPopover({ specPath, diagnostics, onOpenAt }: Props) {
 
   if (count === 0) {
     return (
-      <span className="flex h-8 items-center gap-1.5 px-2 text-sm text-graphite">
+      <span className="flex h-8 items-center gap-1.5 px-1 text-sm text-graphite sm:px-2" title="No problems">
         <CircleCheck className="size-4" aria-hidden="true" />
-        No problems
+        <span className="max-sm:sr-only">No problems</span>
       </span>
     );
   }
@@ -44,10 +44,13 @@ export function ProblemsPopover({ specPath, diagnostics, onOpenAt }: Props) {
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="flex h-8 items-center gap-1.5 rounded-md bg-amber-soft px-2.5 text-sm text-amber hover:brightness-95 focus-visible:outline-2 focus-visible:outline-cobalt"
+        className="flex h-8 items-center gap-1.5 rounded-md bg-amber-soft px-2 text-sm sm:px-2.5 text-amber hover:brightness-95 focus-visible:outline-2 focus-visible:outline-cobalt"
       >
         <TriangleAlert className="size-4" aria-hidden="true" />
-        {count === 1 ? "1 problem" : `${count} problems`}
+        <span className="sm:hidden" aria-hidden="true">
+          {count}
+        </span>
+        <span className="max-sm:sr-only">{count === 1 ? "1 problem" : `${count} problems`}</span>
       </button>
       {open && (
         <div className="absolute right-0 top-10 z-30 w-[min(32rem,90vw)] rounded-lg border border-rule bg-white p-1.5 shadow-lg">

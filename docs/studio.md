@@ -56,6 +56,8 @@ The app opens the studio at the address it was installed from, so install it fro
 - **Spec drawer:** the YAML editor. It slides over the canvas when you click **Spec** and is closed when the studio opens.
 - **Feedback panel:** your ratings and lessons. It slides over the canvas from the right when you click **Feedback**.
 
+On a phone, the top bar shows icons only, and a tab bar at the bottom switches between **Diagram** and **Chat**. A dot on **Chat** means Claude is working. **Spec**, **Feedback** and a problem's line open over the diagram.
+
 In a workspace, the diagram menu lists the diagrams with their titles, newest first. Pick one to open it. **New diagram…** asks for a name, turns it into a file name ("Checkout flow" becomes `checkout-flow.arch.yaml`), writes the example spec to it and opens it. **Delete this diagram** removes the open diagram's file and chat after you confirm, and keeps its ratings. If the editor holds unsaved changes, opening, creating or deleting a diagram first asks whether to discard them or stay. A diagram another program writes into the directory appears in the menu without a reload. With no diagrams yet, the page offers **Create your first diagram**.
 
 ## Chat with Claude
