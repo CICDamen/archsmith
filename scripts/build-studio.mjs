@@ -34,5 +34,6 @@ const tailwind = spawnSync(
 if (tailwind.status !== 0) process.exit(tailwind.status ?? 1);
 
 copyFileSync(join(root, "studio/index.html"), join(out, "index.html"));
+copyFileSync(join(root, "studio/login.html"), join(out, "login.html"));
 copyFileSync(join(root, "studio/manifest.webmanifest"), join(out, "manifest.webmanifest"));
 cpSync(join(root, "studio/icons"), join(out, "icons"), { recursive: true });

@@ -232,12 +232,23 @@ docker run --read-only --tmpfs /tmp --user 1000:1000 \
   -v "$PWD/diagrams:/workspace" -p 4321:4321 \
   -e ARCHSMITH_ALLOWED_HOSTS=localhost \
   -e CLAUDE_CODE_OAUTH_TOKEN \
+  -e ARCHSMITH_USERNAME -e ARCHSMITH_PASSWORD \
   archsmith
 ```
 
 Then open `http://localhost:4321/`. The mounted directory must be writable by uid 1000. Ratings and lessons go to its `.archsmith/`. Set `ARCHSMITH_ALLOWED_HOSTS` to the host name your proxy forwards, and pass Claude credentials as environment variables (`CLAUDE_CODE_OAUTH_TOKEN`, or `ANTHROPIC_API_KEY`). `/healthz` answers `ok` for liveness and readiness probes.
 
-The studio has no login. Only expose it on a network you trust, such as a tailnet, or behind a proxy that authenticates.
+### Sign-in
+
+Set `ARCHSMITH_USERNAME` and `ARCHSMITH_PASSWORD` together to make the studio ask for that username and password before it shows anything, and print `Sign-in: required, as <username>` when it starts. Without them it has no sign-in; then only expose it on a network you trust, such as a tailnet, or behind a proxy that authenticates.
+
+- Signing in sets a session cookie that lasts 30 days. It is `HttpOnly` and `SameSite=Lax`, and `Secure` when the proxy forwards `X-Forwarded-Proto: https`.
+- The key that signs sessions is kept in `session-key` in the feedback directory, so sessions outlast a restart. Changing the password ends every session.
+- After 10 failed attempts within 15 minutes, sign-in pauses for the rest of those 15 minutes, for every username.
+- The sign-out button at the right of the top bar ends the session in that browser. Delete `session-key` to end every session.
+- `/healthz`, the sign-in page, its stylesheet, the icons and the app manifest need no session. Everything else answers 401, or sends a page to the sign-in page and back again afterwards.
+
+Pass the password as an environment variable, never on the command line, and serve the studio over HTTPS so it isn't sent in the clear.
 
 ### Published images
 
@@ -253,5 +264,5 @@ After the first push, the package is private. To let a cluster pull it without a
 - The canvas loads draw.io from `embed.diagrams.net`, and the chat calls the Claude API, so the studio needs internet access. `archsmith render` works offline.
 - Each redraw resets the canvas's zoom and scroll position.
 - One chat turn runs at a time, also across browser tabs and, in a workspace, across diagrams. Sending while Claude works on another diagram says which one is busy.
-- By default the studio listens on `127.0.0.1` only and accepts requests addressed to `localhost`, `127.0.0.1` or `[::1]`, so other machines and other websites can't reach it. `--host` and `--allowed-host` open it to other addresses and names. The studio has no login of its own: put it behind something that limits who can reach it, such as a private network. `/healthz` answers `ok` for any host, for health checks.
+- By default the studio listens on `127.0.0.1` only and accepts requests addressed to `localhost`, `127.0.0.1` or `[::1]`, so other machines and other websites can't reach it. `--host` and `--allowed-host` open it to other addresses and names. Without `ARCHSMITH_USERNAME` and `ARCHSMITH_PASSWORD` it has no sign-in: put it behind something that limits who can reach it, such as a private network. `/healthz` answers `ok` for any host, for health checks.
 - It reads and writes only the spec file you started it with, or the diagram files directly in the workspace, and the feedback directory. It reads only the catalog files you passed and the icon files they name. Feedback leaves your machine only when you click **Learn from feedback**.

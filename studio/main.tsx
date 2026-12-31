@@ -8,6 +8,7 @@ import {
   diagramKey,
   feedbackSpec,
   fetchDiagrams,
+  fetchSession,
   fetchSpec,
   fetchState,
   listFeedback,
@@ -60,8 +61,9 @@ async function start(root: HTMLElement): Promise<void> {
   let list: DiagramList;
   let server;
   let diagram: string;
+  let signIn = false;
   try {
-    list = await fetchDiagrams();
+    [list, { signIn }] = await Promise.all([fetchDiagrams(), fetchSession()]);
     const choice = startDiagram(requestedDiagram(location.search), list);
     if (choice.kind === "redirect") return location.replace(diagramAddress(choice.name));
     if (choice.kind === "empty") {
@@ -178,6 +180,7 @@ async function start(root: HTMLElement): Promise<void> {
   const studio: Studio = {
     specPath,
     diagram,
+    signIn,
     diagramsStore,
     go,
     createDiagram: (name) => createAndOpen(name, go),

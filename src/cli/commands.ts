@@ -181,6 +181,7 @@ export interface StudioOptions {
 /**
  * Starts the studio for a spec file, or for a directory of specs (workspace mode).
  * ARCHSMITH_ALLOWED_HOSTS adds comma-separated names to --allowed-host.
+ * ARCHSMITH_USERNAME and ARCHSMITH_PASSWORD, set together, turn on the sign-in page.
  */
 export async function runStudio(target: string, opts: StudioOptions, io: Io, deps: StudioDeps = {}, env: NodeJS.ProcessEnv = process.env): Promise<number> {
   const port = Number(opts.port);
@@ -197,6 +198,12 @@ export async function runStudio(target: string, opts: StudioOptions, io: Io, dep
       errors.push({ path: "", source: name, message: "not a host name; give a host name such as archsmith.example.com to --allowed-host" });
     }
   }
+  const username = env.ARCHSMITH_USERNAME ?? "";
+  const password = env.ARCHSMITH_PASSWORD ?? "";
+  if ((username === "") !== (password === "")) {
+    errors.push({ path: "", message: "set both ARCHSMITH_USERNAME and ARCHSMITH_PASSWORD to turn on sign-in, or neither" });
+  }
+  const login = username !== "" && password !== "" ? { username, password } : undefined;
   const workspace = existsSync(target) && statSync(target).isDirectory();
   const specDir = workspace ? resolve(target) : dirname(resolve(target));
   if (!workspace && (!existsSync(specDir) || !statSync(specDir).isDirectory())) {
@@ -222,6 +229,7 @@ export async function runStudio(target: string, opts: StudioOptions, io: Io, dep
       chatModelId: env.ARCHSMITH_MODEL,
       feedbackDir,
       lessonProposer: deps.lessonProposer ?? defaultLessonProposer(env),
+      login,
     });
   } catch (e) {
     const err = e as NodeJS.ErrnoException;
@@ -237,6 +245,7 @@ export async function runStudio(target: string, opts: StudioOptions, io: Io, dep
   const local = isLoopbackAddress(server.host);
   io.out(`archsmith studio for ${target}\n${local ? server.url : `listening on ${server.host}:${server.port}`}\n`);
   if (chatModel instanceof AgentSdkChatModel) io.out("Chat: Claude subscription, through Claude Code\n");
+  if (login) io.out(`Sign-in: required, as ${login.username}\n`);
   deps.onListening?.(server.url);
   if (opts.open && local) (deps.openUrl ?? openInBrowser)(server.url, io);
   await stop;
