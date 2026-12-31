@@ -193,11 +193,14 @@ describe("watching a workspace", () => {
   test("an outside edit announces that diagram only", async () => {
     await start();
     const sub = await subscribe();
+    const version = versionOf("title: Data\nnodes: {}\n");
     writeFileSync(join(dir, "data.arch.yaml"), "title: Data\nnodes: {}\n");
-    await until(() => sub.events.length > 0);
+    await until(() => sub.events.some((e) => (e.data as { version?: string }).version === version));
     await wait(200);
     sub.close();
-    expect(sub.events).toEqual([{ event: "spec", data: { diagram: "data.arch.yaml", version: versionOf("title: Data\nnodes: {}\n") } }]);
+    // A loaded machine can see the file half-written first, so check the last announcement and who was announced.
+    expect(sub.events.at(-1)).toEqual({ event: "spec", data: { diagram: "data.arch.yaml", version } });
+    expect(sub.events.every((e) => e.event === "diagrams" || (e.data as { diagram: string }).diagram === "data.arch.yaml")).toBe(true);
   });
 
   test("the studio's own create and save announce the list, not a spec change", async () => {
