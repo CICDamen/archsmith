@@ -22,11 +22,11 @@ export class FakeModel implements ChatModel {
     for (const step of steps) {
       if ("throw" in step) throw step.throw;
       if ("waitForAbort" in step) {
-        await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));
+        await aborted(signal);
         throw new Anthropic.APIUserAbortError();
       }
       if ("returnOnAbort" in step) {
-        await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));
+        await aborted(signal);
         return { stopReason: "end_turn" };
       }
       if (step.text) onText(step.text);
@@ -44,3 +44,8 @@ export class FakeModel implements ChatModel {
   }
 }
 
+/** Resolve once the signal aborts, at once when it already has. */
+function aborted(signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
+}

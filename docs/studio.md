@@ -15,7 +15,11 @@ The command prints the studio's address, `http://127.0.0.1:4321/`, opens it in y
 | `--port <number>` | Serve on another port (default 4321). Use this when 4321 is taken. |
 | `--no-open` | Print the address but don't open a browser. |
 | `--catalog <file>` | Add a catalog file, as with `render`. Repeat it for several; later files win. |
-| `--feedback-dir <dir>` | Keep ratings and lessons in this directory instead of `.archsmith/` next to the spec. A relative path is taken from the current directory. |
+| `--feedback-dir <dir>` | Keep ratings and lessons in this directory instead of `.archsmith/` next to the spec (or in the workspace). A relative path is taken from the current directory. |
+| `--host <address>` | Listen on this address instead of `127.0.0.1`, such as `0.0.0.0` in a container. On any other address than a loopback one, the command prints `listening on <address>:<port>` and opens no browser. |
+| `--allowed-host <name>` | Also serve requests addressed to this host name, such as the name a proxy forwards. Repeat it for several. Give a bare name like `archsmith.example.com`, without scheme, port or path. |
+
+The `ARCHSMITH_ALLOWED_HOSTS` environment variable adds host names too, separated by commas: `ARCHSMITH_ALLOWED_HOSTS=archsmith.example.com,studio.example.org`.
 
 If the spec file doesn't exist yet, the studio starts with a short example spec and creates the file when you first save:
 
@@ -25,13 +29,34 @@ archsmith studio diagrams/new.arch.yaml --no-open
 
 The directory (`diagrams/` here) must already exist.
 
+### A workspace of diagrams
+
+Give a directory instead of a file to work on all the diagrams in it from one studio:
+
+```sh
+archsmith studio diagrams/
+```
+
+Every `*.arch.yaml` file directly in the directory is a diagram. Other files, dotfiles and subdirectories are left alone. The page opens the most recently changed diagram, and its address names the open one (`/?d=checkout.arch.yaml`), so a reload or a bookmark opens the same diagram. Each diagram has its own chat. Ratings and lessons are kept in `diagrams/.archsmith/`, shared by every diagram.
+
+### Install it as an app
+
+The studio page can be installed as an app with its own window and Dock icon. With the studio open in the browser:
+
+- **Safari on macOS:** File > Add to Dock, then click Add.
+- **Chrome or Edge:** the install icon at the right of the address bar, or the menu's Cast, save and share > Install page as app.
+
+The app opens the studio at the address it was installed from, so install it from the address you will keep using: the hosted address, or `http://127.0.0.1:4321/` for a studio you start on that port. The studio has to be running for the app to open it.
+
 ## The page
 
-- **Top bar:** the spec's file name, **Unsaved** when the editor holds changes that aren't on disk, the problem count, thumbs up and down to rate the diagram, **Feedback** to open the feedback panel, **Spec** to open the editor, and **Save**.
+- **Top bar:** the spec's file name, which opens the diagram menu in a workspace, **Unsaved** when the editor holds changes that aren't on disk, the problem count, thumbs up and down to rate the diagram, **Feedback** to open the feedback panel, **Spec** to open the editor, and **Save**.
 - **Canvas:** the draw.io preview of the spec.
 - **Chat:** the conversation with Claude, on the right.
 - **Spec drawer:** the YAML editor. It slides over the canvas when you click **Spec** and is closed when the studio opens.
 - **Feedback panel:** your ratings and lessons. It slides over the canvas from the right when you click **Feedback**.
+
+In a workspace, the diagram menu lists the diagrams with their titles, newest first. Pick one to open it. **New diagram…** asks for a name, turns it into a file name ("Checkout flow" becomes `checkout-flow.arch.yaml`), writes the example spec to it and opens it. **Delete this diagram** removes the open diagram's file and chat after you confirm, and keeps its ratings. If the editor holds unsaved changes, opening, creating or deleting a diagram first asks whether to discard them or stay. A diagram another program writes into the directory appears in the menu without a reload. With no diagrams yet, the page offers **Create your first diagram**.
 
 ## Chat with Claude
 
@@ -151,7 +176,7 @@ A record in `feedback.jsonl`:
 | `time` | When it was saved, as an ISO 8601 time. |
 | `rating` | `good` or `bad`. |
 | `subject` | `diagram` or `turn` (a chat reply). |
-| `specFile` | The spec file the studio was started with. |
+| `specFile` | The spec file the studio was started with; in a workspace, the diagram's file name. |
 | `key` | What was rated: `diagram:<sha256 of the spec text>` or `turn:<turn id>`. Rating the same key again replaces the record. |
 | `files` | Paths of the snapshots, relative to the feedback directory: `spec`, and `before` and `drawio` when present. There is no `drawio` for a spec that doesn't render. |
 | `catalogIds` | The catalog entries the spec uses. |
@@ -195,9 +220,36 @@ The studio watches the spec file, so you can also edit it in another editor or s
 
 You can select shapes on the canvas, read their styles and drag groups to check that their contents move along. None of that is saved: the next redraw replaces it with the layout from the spec. To change the drawing, change the spec, in the chat or in the editor.
 
+## Hosting
+
+The repository builds a container image that runs the studio in workspace mode on `/workspace`, listening on `0.0.0.0:4321`:
+
+```sh
+docker build -t archsmith .
+docker run --read-only --tmpfs /tmp --user 1000:1000 \
+  -v "$PWD/diagrams:/workspace" -p 4321:4321 \
+  -e ARCHSMITH_ALLOWED_HOSTS=localhost \
+  -e CLAUDE_CODE_OAUTH_TOKEN \
+  archsmith
+```
+
+Then open `http://localhost:4321/`. The mounted directory must be writable by uid 1000. Ratings and lessons go to its `.archsmith/`. Set `ARCHSMITH_ALLOWED_HOSTS` to the host name your proxy forwards, and pass Claude credentials as environment variables (`CLAUDE_CODE_OAUTH_TOKEN`, or `ANTHROPIC_API_KEY`). `/healthz` answers `ok` for liveness and readiness probes.
+
+The studio has no login. Only expose it on a network you trust, such as a tailnet, or behind a proxy that authenticates.
+
+### Published images
+
+The `Images` workflow builds the image for `linux/amd64` on every push to `main`, and when run by hand. It pushes two tags to the GitHub Container Registry:
+
+- `ghcr.io/cicdamen/archsmith:main`, the latest build
+- `ghcr.io/cicdamen/archsmith:<version>-<commit>`, for example `0.1.0-27df5a7c1e2b`, which never moves
+
+After the first push, the package is private. To let a cluster pull it without a pull secret, make it public once: on GitHub, open the package from the repository's **Packages** list, then **Package settings** > **Change visibility** > **Public**.
+
 ## Requirements and limits
 
 - The canvas loads draw.io from `embed.diagrams.net`, and the chat calls the Claude API, so the studio needs internet access. `archsmith render` works offline.
 - Each redraw resets the canvas's zoom and scroll position.
-- One chat turn runs at a time, also across browser tabs.
-- The studio listens on `127.0.0.1` only and accepts requests addressed to `localhost` or `127.0.0.1`, so other machines and other websites can't reach it. It reads and writes only the spec file you started it with and the feedback directory, and reads only the catalog files you passed and the icon files they name. Feedback leaves your machine only when you click **Learn from feedback**.
+- One chat turn runs at a time, also across browser tabs and, in a workspace, across diagrams. Sending while Claude works on another diagram says which one is busy.
+- By default the studio listens on `127.0.0.1` only and accepts requests addressed to `localhost`, `127.0.0.1` or `[::1]`, so other machines and other websites can't reach it. `--host` and `--allowed-host` open it to other addresses and names. The studio has no login of its own: put it behind something that limits who can reach it, such as a private network. `/healthz` answers `ok` for any host, for health checks.
+- It reads and writes only the spec file you started it with, or the diagram files directly in the workspace, and the feedback directory. It reads only the catalog files you passed and the icon files they name. Feedback leaves your machine only when you click **Learn from feedback**.

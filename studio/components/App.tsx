@@ -6,7 +6,9 @@ import type { StudioController, StudioState } from "../controller.js";
 import type { DrawioEmbed } from "../drawio-embed.js";
 import type { FeedbackController, FeedbackRecord, FeedbackState, Rating, RatingDetails, RatingTarget } from "../feedback-controller.js";
 import { useStore, type Store } from "../store.js";
+import type { DiagramList } from "../workspace.js";
 import { Canvas } from "./Canvas.js";
+import { DiagramMenu } from "./DiagramMenu.js";
 import { ChatPanel } from "./ChatPanel.js";
 import { FeedbackDialog } from "./FeedbackDialog.js";
 import { FeedbackPanel } from "./FeedbackPanel.js";
@@ -16,6 +18,15 @@ import { TopBar } from "./TopBar.js";
 
 export interface Studio {
   specPath: string;
+  /** The open diagram's file name. */
+  diagram: string;
+  diagramsStore: Store<DiagramList>;
+  /** Leaves for another address without the unsaved-changes prompt; callers ask first. */
+  go(address: string): void;
+  /** Creates a diagram and opens it; returns the reason when the name is refused. */
+  createDiagram(name: string): Promise<string | null>;
+  /** Deletes the open diagram and opens the next; returns the reason when it can't. */
+  deleteDiagram(): Promise<string | null>;
   controller: StudioController;
   chat: ChatController;
   feedback: FeedbackController;
@@ -46,6 +57,7 @@ export function App({ studio }: { studio: Studio }) {
   const chat = useStore(studio.chatStore);
   const feedback = useStore(studio.feedbackStore);
   const { connected } = useStore(studio.connection);
+  const diagrams = useStore(studio.diagramsStore);
   const [specOpen, setSpecOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [details, setDetails] = useState<Details | null>(null);
@@ -120,6 +132,17 @@ export function App({ studio }: { studio: Studio }) {
     <div className="flex h-full flex-col">
       <TopBar
         specPath={studio.specPath}
+        menu={
+          <DiagramMenu
+            current={studio.diagram}
+            list={diagrams}
+            dirty={state.dirty}
+            busy={chat.running}
+            go={studio.go}
+            onCreate={studio.createDiagram}
+            onDelete={studio.deleteDiagram}
+          />
+        }
         state={state}
         specOpen={specOpen}
         onToggleSpec={() => setSpecOpen((o) => !o)}

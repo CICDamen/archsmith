@@ -74,7 +74,7 @@ const rate = async (body: Record<string, unknown>, target = server) => {
   return JSON.parse(res.body) as FeedbackRecord;
 };
 const list = async (target = server) => (JSON.parse((await raw("/api/feedback", {}, target)).body) as { records: FeedbackRecord[] }).records;
-const chatMessages = async () => (JSON.parse((await raw("/api/chat")).body) as { messages: (DisplayMessage & { rating?: string })[] }).messages;
+const chatMessages = async () => (JSON.parse((await raw("/api/diagrams/spec.arch.yaml/chat")).body) as { messages: (DisplayMessage & { rating?: string })[] }).messages;
 
 describe("rating a diagram", () => {
   test("stores a good rating with its snapshots under .archsmith next to the spec", async () => {
@@ -136,7 +136,7 @@ describe("rating a chat turn", () => {
 
   test("stores the message, reply, model and the spec before and after", async () => {
     await start({ turns: [edit] });
-    await post("/api/chat", { message: "use dynamodb", specText: SPEC });
+    await post("/api/diagrams/spec.arch.yaml/chat", { message: "use dynamodb", specText: SPEC });
     const turnId = (await chatMessages())[1]!.turnId!;
     const r = await rate({ subject: "turn", turnId, rating: "bad", comment: "keep RDS" });
     expect(r).toMatchObject({ subject: "turn", key: `turn:${turnId}`, message: "use dynamodb", reply: "Switched to DynamoDB.", model: "claude-opus-5-6" });
@@ -147,7 +147,7 @@ describe("rating a chat turn", () => {
 
   test("the saved rating shows in the chat, and flipping it replaces it", async () => {
     await start({ turns: [edit] });
-    await post("/api/chat", { message: "use dynamodb", specText: SPEC });
+    await post("/api/diagrams/spec.arch.yaml/chat", { message: "use dynamodb", specText: SPEC });
     const turnId = (await chatMessages())[1]!.turnId!;
     await rate({ subject: "turn", turnId, rating: "good" });
     await rate({ subject: "turn", turnId, rating: "bad" });
@@ -199,10 +199,10 @@ describe("lessons", () => {
     const model = await start({ turns: [[{ text: "a" }], [{ text: "b" }]] });
     expect(JSON.parse((await raw("/api/lessons")).body)).toEqual({ text: "" });
     expect((await raw("/api/lessons", { method: "PUT", body: { text: "- Keep ids\n" } })).status).toBe(204);
-    await post("/api/chat", { message: "one", specText: SPEC });
+    await post("/api/diagrams/spec.arch.yaml/chat", { message: "one", specText: SPEC });
     writeFileSync(join(dir, ".archsmith", "lessons.md"), "- Keep ids\n- Label flows\n");
     expect(JSON.parse((await raw("/api/lessons")).body).text).toBe("- Keep ids\n- Label flows\n");
-    await post("/api/chat", { message: "two", specText: SPEC });
+    await post("/api/diagrams/spec.arch.yaml/chat", { message: "two", specText: SPEC });
     expect(model.lessons).toEqual(["- Keep ids\n", "- Keep ids\n- Label flows\n"]);
   });
 });
@@ -252,5 +252,44 @@ describe("learn from feedback", () => {
   test("a stale run can't be decided", async () => {
     await start();
     expect((await post("/api/lessons/decide", { runId: "old", decisions: [] })).status).toBe(409);
+  });
+});
+
+describe("feedback in a workspace", () => {
+  async function startWorkspace(turns: Step[][] = []) {
+    writeFileSync(join(dir, "other.arch.yaml"), SPEC);
+    const model = new FakeModel(turns);
+    server = await startStudioServer({ workspaceDir: dir, catalogPaths: [], port: 0, assetsDir: ASSETS, chatModel: model, lessonProposer: new FakeProposer() });
+    servers.push(server);
+    return model;
+  }
+
+  test("a diagram rating names its diagram, and a turn rating finds its turn on any diagram", async () => {
+    await startWorkspace([[{ text: "Done." }]]);
+    const d = await rate({ subject: "diagram", diagram: "other.arch.yaml", specText: SPEC, rating: "good" });
+    expect(d.specFile).toBe("other.arch.yaml");
+    expect(readFileSync(join(dir, ".archsmith", d.files.spec), "utf8")).toBe(SPEC);
+    expect((await post("/api/feedback", { subject: "diagram", diagram: "missing.arch.yaml", specText: SPEC, rating: "good" })).status).toBe(400);
+    await post("/api/diagrams/other.arch.yaml/chat", { message: "hi", specText: SPEC });
+    const messages = JSON.parse((await raw("/api/diagrams/other.arch.yaml/chat")).body).messages as DisplayMessage[];
+    const t = await rate({ subject: "turn", turnId: messages[1]!.turnId!, rating: "bad" });
+    expect(t.specFile).toBe("other.arch.yaml");
+  });
+
+  test("a lesson saved while on one diagram reaches a turn on another", async () => {
+    const model = await startWorkspace([[{ text: "a" }]]);
+    expect((await raw("/api/lessons", { method: "PUT", body: { text: "- Label flows\n" } })).status).toBe(204);
+    await post("/api/diagrams/other.arch.yaml/chat", { message: "one", specText: SPEC });
+    expect(model.lessons).toEqual(["- Label flows\n"]);
+    expect(existsSync(join(dir, ".archsmith", "lessons.md"))).toBe(true);
+  });
+
+  test("a rating keeps its snapshots after its diagram is deleted", async () => {
+    await startWorkspace();
+    const r = await rate({ subject: "diagram", diagram: "other.arch.yaml", specText: SPEC, rating: "bad", comment: "too busy" });
+    expect((await raw("/api/diagrams/other.arch.yaml", { method: "DELETE" })).status).toBe(204);
+    expect(existsSync(join(dir, "other.arch.yaml"))).toBe(false);
+    expect((await list()).map((x) => x.id)).toEqual([r.id]);
+    expect((await raw(`/api/feedback/${r.id}/spec`)).body).toBe(SPEC);
   });
 });

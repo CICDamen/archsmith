@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
 import { Command, Option } from "commander";
-import { runCatalogList, runCatalogSearch, runRender, runStudio, type Io } from "./commands.js";
+import { runCatalogList, runCatalogSearch, runRender, runStudio, type Io, type StudioOptions } from "./commands.js";
 
 const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string };
 
@@ -31,14 +31,16 @@ program
 
 program
   .command("studio")
-  .description("edit a diagram spec in the browser with a live draw.io preview")
-  .argument("<spec-file>", "the diagram spec (YAML) to edit; created on first save if it doesn't exist")
+  .description("edit diagram specs in the browser with a live draw.io preview")
+  .argument("<spec-file|dir>", "the diagram spec (YAML) to edit, created on first save if it doesn't exist; or a directory of *.arch.yaml diagrams")
   .option("--catalog <file>", "add a catalog file; repeat to add several, later files win", collect, [] as string[])
   .option("-p, --port <number>", "port to serve the studio on", "4321")
+  .option("--host <address>", "address to listen on", "127.0.0.1")
+  .option("--allowed-host <name>", "also serve requests for this host name, e.g. behind a proxy; repeat to add several (env: ARCHSMITH_ALLOWED_HOSTS, comma-separated)", collect, [] as string[])
   .option("--no-open", "don't open the studio in a browser")
-  .option("--feedback-dir <dir>", "where ratings and lessons are kept (default: .archsmith next to the spec)")
-  .action(async (specFile: string, opts: { catalog: string[]; port: string; open: boolean; feedbackDir?: string }) => {
-    process.exitCode = await runStudio(specFile, opts, io);
+  .option("--feedback-dir <dir>", "where ratings and lessons are kept (default: .archsmith next to the spec, or in the directory)")
+  .action(async (target: string, opts: StudioOptions & { port: string }) => {
+    process.exitCode = await runStudio(target, opts, io);
   });
 
 const catalog = program.command("catalog").description("browse the service catalog");

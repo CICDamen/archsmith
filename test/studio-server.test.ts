@@ -10,6 +10,7 @@ const SPEC = "title: T\nnodes:\n  docs: { service: aws-s3 }\n";
 
 let dir: string;
 let server: StudioServer | undefined;
+let diagram = "spec.arch.yaml";
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "archsmith-studio-"));
@@ -21,6 +22,7 @@ afterEach(async () => {
 });
 
 async function start(specName = "spec.arch.yaml", catalogs: string[] = []) {
+  diagram = specName;
   server = await startStudioServer({
     specPath: join(dir, specName),
     catalogPaths: catalogs.map((c) => join(dir, c)),
@@ -47,8 +49,8 @@ function raw(path: string, opts: { method?: string; host?: string | null; body?:
   });
 }
 
-const getState = async () => JSON.parse((await raw("/api/state")).body) as StudioState;
-const put = (body: unknown) => raw("/api/spec", { method: "PUT", body: JSON.stringify(body), type: "application/json" });
+const getState = async () => JSON.parse((await raw(`/api/diagrams/${diagram}/state`)).body) as StudioState;
+const put = (body: unknown) => raw(`/api/diagrams/${diagram}/spec`, { method: "PUT", body: JSON.stringify(body), type: "application/json" });
 
 /** Collects server-sent events until closed. */
 function subscribe(): Promise<{ events: { event: string; data: unknown }[]; close: () => void }> {
@@ -136,8 +138,8 @@ describe("PUT /api/spec", () => {
   test("rejects bodies that are not JSON", async () => {
     writeFileSync(join(dir, "spec.arch.yaml"), SPEC);
     await start();
-    expect((await raw("/api/spec", { method: "PUT", body: "title: x", type: "text/plain" })).status).toBe(415);
-    expect((await raw("/api/spec", { method: "PUT", body: "{", type: "application/json" })).status).toBe(400);
+    expect((await raw(`/api/diagrams/${diagram}/spec`, { method: "PUT", body: "title: x", type: "text/plain" })).status).toBe(415);
+    expect((await raw(`/api/diagrams/${diagram}/spec`, { method: "PUT", body: "{", type: "application/json" })).status).toBe(400);
     expect((await put({ text: 1, baseVersion: "x" })).status).toBe(400);
     expect(readFileSync(join(dir, "spec.arch.yaml"), "utf8")).toBe(SPEC);
   });
@@ -152,6 +154,23 @@ describe("static routes", () => {
     expect((await raw("/studio.js")).status).toBe(200);
   });
 
+  test("serves the manifest and every icon the manifest and page name, byte for byte", async () => {
+    await start();
+    const res = await fetch(`${server!.url}manifest.webmanifest`);
+    expect(res.headers.get("content-type")).toBe("application/manifest+json");
+    const manifest = (await res.json()) as { name: string; display: string; start_url: string; icons: { src: string; sizes: string; purpose: string }[] };
+    expect(manifest).toMatchObject({ name: "archsmith", display: "standalone", start_url: "/" });
+    expect(manifest.icons.map((i) => i.purpose).sort()).toEqual(["any", "any", "maskable"]);
+    const page = readFileSync(join(ASSETS, "index.html"), "utf8");
+    const linked = [...page.matchAll(/href="(\/icons\/[^"]+)"/g)].map((m) => m[1]!);
+    expect(linked).toContain("/icons/apple-touch-icon.png");
+    for (const src of [...manifest.icons.map((i) => i.src), ...linked, "/icons/logo.svg"]) {
+      const icon = await fetch(`${server!.url}${src.slice(1)}`);
+      expect(icon.status, src).toBe(200);
+      expect(Buffer.from(await icon.arrayBuffer()).equals(readFileSync(join(ASSETS, src)))).toBe(true);
+    }
+  });
+
   test("everything else is 404", async () => {
     writeFileSync(join(dir, "spec.arch.yaml"), SPEC);
     await start();
@@ -162,22 +181,24 @@ describe("static routes", () => {
 });
 
 describe("Host check", () => {
-  test("allows localhost and 127.0.0.1 with the server's port", async () => {
+  test("allows localhost and loopback addresses, with or without a port", async () => {
     await start();
-    expect((await raw("/api/state", { host: `localhost:${server!.port}` })).status).toBe(200);
-    expect((await raw("/api/state", { host: `127.0.0.1:${server!.port}` })).status).toBe(200);
+    expect((await raw(`/api/diagrams/${diagram}/state`, { host: `localhost:${server!.port}` })).status).toBe(200);
+    expect((await raw(`/api/diagrams/${diagram}/state`, { host: `127.0.0.1:${server!.port}` })).status).toBe(200);
+    expect((await raw(`/api/diagrams/${diagram}/state`, { host: "LOCALHOST" })).status).toBe(200);
+    expect((await raw(`/api/diagrams/${diagram}/state`, { host: `[::1]:${server!.port}` })).status).toBe(200);
   });
 
   test("refuses other hosts and reads or writes nothing", async () => {
     writeFileSync(join(dir, "spec.arch.yaml"), SPEC);
     await start();
-    for (const host of [`attacker.example:${server!.port}`, "localhost:1", null]) {
+    for (const host of [`attacker.example:${server!.port}`, "attacker.example", "127.0.0.1.attacker.example", null]) {
       // Node answers a request without a Host header with 400 before the studio's check runs.
       const refused = host === null ? [400, 403] : [403];
-      const read = await raw("/api/state", { host });
+      const read = await raw(`/api/diagrams/${diagram}/state`, { host });
       expect(refused).toContain(read.status);
       expect(read.body).not.toContain("docs");
-      const write = await raw("/api/spec", {
+      const write = await raw(`/api/diagrams/${diagram}/spec`, {
         host,
         method: "PUT",
         type: "application/json",
@@ -199,7 +220,7 @@ describe("change events", () => {
     renameSync(tmp, join(dir, "spec.arch.yaml"));
     await sleep(400);
     sub.close();
-    expect(sub.events).toEqual([{ event: "spec", data: { version: versionOf("title: Changed\n") } }]);
+    expect(sub.events).toEqual([{ event: "spec", data: { diagram, version: versionOf("title: Changed\n") } }]);
   });
 
   test("touching without changing content sends nothing", async () => {
@@ -241,7 +262,7 @@ describe("change events", () => {
     writeFileSync(join(dir, "new.arch.yaml"), SPEC);
     await sleep(400);
     sub.close();
-    expect(sub.events).toEqual([{ event: "spec", data: { version: versionOf(SPEC) } }]);
+    expect(sub.events).toEqual([{ event: "spec", data: { diagram, version: versionOf(SPEC) } }]);
     expect(existsSync(join(dir, "new.arch.yaml"))).toBe(true);
   });
 });

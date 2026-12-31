@@ -4,20 +4,28 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import { basename, dirname, join, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
+import { EXAMPLE_SPEC } from "../spec/example.js";
 import { ChatSession, ChatTurnError, SdkChatModel, type ChatEvent, type ChatModel } from "./chat.js";
 import { chatModelList } from "./chat-models.js";
 import { diagramKey, snapshotOf } from "./feedback.js";
 import { FEEDBACK_ID, FEEDBACK_TAGS, FeedbackStore, type FeedbackTag, type NewFeedback } from "./feedback-store.js";
 import { catalogIcons, iconReaderFor, writeAtomic } from "./files.js";
+import { diagramFileName, Workspace, type DiagramEntry } from "./workspace.js";
 import { MAX_RATINGS_PER_RUN, SdkLessonProposer, type LessonProposer, type ProposedLesson, type RatingForLearning } from "./lessons.js";
 
 export interface StudioServerOptions {
-  /** The spec file to edit. It need not exist yet. */
-  specPath: string;
+  /** The spec file to edit. It need not exist yet. Give this or `workspaceDir`. */
+  specPath?: string;
+  /** A directory whose `*.arch.yaml` files are the diagrams to edit. */
+  workspaceDir?: string;
   /** User catalog files, in the order they apply. */
   catalogPaths: readonly string[];
   /** Port to listen on; 0 picks a free one. */
   port: number;
+  /** Address to listen on; defaults to 127.0.0.1. */
+  host?: string;
+  /** Host names accepted in the Host header besides localhost and loopback addresses. */
+  allowedHosts?: readonly string[];
   /** Directory holding the bundled page (index.html, studio.js, studio.css). */
   assetsDir: string;
   /** How long a burst of file events must be quiet before the file is re-read. */
@@ -26,7 +34,7 @@ export interface StudioServerOptions {
   chatModel?: ChatModel;
   /** The model the chat starts on (ARCHSMITH_MODEL); defaults to Claude Opus 5.6. */
   chatModelId?: string;
-  /** Where ratings and lessons are kept; defaults to `.archsmith` next to the spec. */
+  /** Where ratings and lessons are kept; defaults to `.archsmith` next to the spec or in the workspace. */
   feedbackDir?: string;
   /** The backend behind "Learn from feedback". Defaults to Claude through the SDK. */
   lessonProposer?: LessonProposer;
@@ -34,11 +42,13 @@ export interface StudioServerOptions {
 
 export interface StudioServer {
   readonly port: number;
+  /** The address the server listens on. */
+  readonly host: string;
   readonly url: string;
   close(): Promise<void>;
 }
 
-/** What `GET /api/state` returns. */
+/** What `GET /api/diagrams/:name/state` returns. */
 export interface StudioState {
   spec: { path: string; text: string | null; version: string };
   /** Each catalog file's text, and the icon files it names as base64 by path, since the page can't read files. */
@@ -49,11 +59,34 @@ export const MISSING_VERSION = "missing";
 const MAX_BODY_BYTES = 5 * 1024 * 1024;
 const MAX_COMMENT_CHARS = 4000;
 
+/** Host names that always reach the studio: the machine itself. */
+const LOOPBACK_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
+
+/** The host name of a Host header, lowercased and without its port. */
+export function hostName(header: string): string {
+  const host = header.trim().toLowerCase();
+  if (host.startsWith("[")) return host.slice(0, host.indexOf("]") + 1);
+  const colon = host.lastIndexOf(":");
+  return colon >= 0 ? host.slice(0, colon) : host;
+}
+
+export function isLoopbackAddress(address: string): boolean {
+  return address === "localhost" || address === "::1" || /^127\.\d+\.\d+\.\d+$/.test(address);
+}
+
 const ASSETS: Record<string, { file: string; type: string }> = {
   "/": { file: "index.html", type: "text/html; charset=utf-8" },
   "/index.html": { file: "index.html", type: "text/html; charset=utf-8" },
   "/studio.js": { file: "studio.js", type: "text/javascript; charset=utf-8" },
   "/studio.css": { file: "studio.css", type: "text/css; charset=utf-8" },
+  "/manifest.webmanifest": { file: "manifest.webmanifest", type: "application/manifest+json" },
+  "/icons/logo.svg": { file: "icons/logo.svg", type: "image/svg+xml" },
+  "/icons/favicon.svg": { file: "icons/favicon.svg", type: "image/svg+xml" },
+  "/icons/favicon-32.png": { file: "icons/favicon-32.png", type: "image/png" },
+  "/icons/apple-touch-icon.png": { file: "icons/apple-touch-icon.png", type: "image/png" },
+  "/icons/icon-192.png": { file: "icons/icon-192.png", type: "image/png" },
+  "/icons/icon-512.png": { file: "icons/icon-512.png", type: "image/png" },
+  "/icons/icon-maskable-512.png": { file: "icons/icon-maskable-512.png", type: "image/png" },
 };
 
 /** A file's version: the SHA-256 of its content, or `missing` when it doesn't exist. */
@@ -114,55 +147,81 @@ function readBody(req: IncomingMessage): Promise<string> {
   });
 }
 
-/** Starts the studio's local server. Rejects if it cannot listen, e.g. with `EADDRINUSE`. */
+
+/** Starts the studio's server. Rejects if it cannot listen, e.g. with `EADDRINUSE`. */
 export async function startStudioServer(options: StudioServerOptions): Promise<StudioServer> {
-  const specPath = resolve(options.specPath);
+  if (!options.specPath === !options.workspaceDir) throw new Error("give either specPath or workspaceDir");
+  const workspace = options.specPath ? Workspace.file(options.specPath) : Workspace.directory(options.workspaceDir!);
   const catalogPaths = options.catalogPaths.map((p) => resolve(p));
   const settleMs = options.settleMs ?? 100;
+  const listenHost = options.host ?? "127.0.0.1";
+  const allowed = new Set([...LOOPBACK_HOSTS, ...(options.allowedHosts ?? []).map((h) => h.toLowerCase())]);
 
-  // The version last announced for each watched file, so unchanged content sends no event.
+  /** How a diagram is named to the user and in diagnostics: the spec path as given, or the file name. */
+  const sourceNameOf = (name: string) => (options.specPath ?? name);
+
+  // The last version the studio read or wrote of each file, so its own saves are not reported as outside changes.
   const known = new Map<string, string>();
-  known.set(specPath, versionOf(readOrNull(specPath)));
+  for (const d of workspace.list()) {
+    const path = workspace.pathOf(d.name)!;
+    known.set(path, versionOf(readOrNull(path)));
+  }
   for (const p of catalogPaths) known.set(p, versionOf(readOrNull(p)));
+  let listing = listingKey(workspace.list());
 
   const clients = new Set<ServerResponse>();
-  let port = options.port;
 
-  function broadcast(event: "spec" | "catalog", data: unknown): void {
+  function broadcast(event: "spec" | "catalog" | "diagrams", data: unknown): void {
     const message = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
     for (const client of clients) client.write(message);
   }
 
-  function allowedHost(host: string | undefined): boolean {
-    if (!host) return false;
-    return [`localhost:${port}`, `127.0.0.1:${port}`].includes(host.toLowerCase());
+  function allowedHost(header: string | undefined): boolean {
+    return header !== undefined && allowed.has(hostName(header));
   }
 
-  function state(): StudioState {
-    const text = readOrNull(specPath);
-    return {
-      spec: { path: options.specPath, text, version: versionOf(text) },
-      catalogs: catalogPaths.map((p, i) => {
-        const text = readOrNull(p) ?? "";
-        return { name: options.catalogPaths[i]!, text, icons: catalogIcons(p, text) };
-      }),
-    };
+  function catalogState(): StudioState["catalogs"] {
+    return catalogPaths.map((p, i) => {
+      const text = readOrNull(p) ?? "";
+      return { name: options.catalogPaths[i]!, text, icons: catalogIcons(p, text) };
+    });
   }
 
-  const store = new FeedbackStore(resolve(options.feedbackDir ?? join(dirname(specPath), ".archsmith")));
+  function state(name: string, path: string): StudioState {
+    const text = readOrNull(path);
+    return { spec: { path: sourceNameOf(name), text, version: versionOf(text) }, catalogs: catalogState() };
+  }
+
+  const store = new FeedbackStore(resolve(options.feedbackDir ?? join(workspace.dir, ".archsmith")));
   const proposer = options.lessonProposer ?? new SdkLessonProposer();
   const catalogSources = () =>
     catalogPaths.map((p, i) => ({ text: readOrNull(p) ?? "", name: options.catalogPaths[i]!, readIcon: iconReaderFor(p) }));
 
-  const chat = new ChatSession({
-    model: options.chatModel ?? new SdkChatModel(),
-    ...chatModelList(options.chatModelId),
-    getCatalogs: catalogSources,
-    sourceName: options.specPath,
-    getLessons: () => store.lessons(),
-  });
+  // One conversation per diagram, made when first needed. The model choice is the studio's, shared by all.
+  const chatModel = options.chatModel ?? new SdkChatModel();
+  const modelList = chatModelList(options.chatModelId);
+  let currentModel = modelList.initial;
+  const sessions = new Map<string, ChatSession>();
+  /** The diagram whose chat turn is running; one turn runs at a time across the studio. */
+  let busy: string | null = null;
 
-  async function chatTurn(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  function sessionFor(name: string): ChatSession {
+    let session = sessions.get(name);
+    if (!session) {
+      session = new ChatSession({
+        model: chatModel,
+        models: modelList.models,
+        initial: currentModel,
+        getCatalogs: catalogSources,
+        sourceName: sourceNameOf(name),
+        getLessons: () => store.lessons(),
+      });
+      sessions.set(name, session);
+    }
+    return session;
+  }
+
+  async function chatTurn(name: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
     const body = await readJson(req, res);
     if (!body) return;
     const { message, specText, model } = body;
@@ -170,15 +229,17 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
       sendText(res, 400, "expected { message: non-empty string, specText: string, model?: string }");
       return;
     }
-    if (model !== undefined && (typeof model !== "string" || !chat.models.some((m) => m.id === model))) {
-      sendText(res, 400, `unknown model; expected one of ${chat.models.map((m) => m.id).join(", ")}`);
+    if (model !== undefined && (typeof model !== "string" || !modelList.models.some((m) => m.id === model))) {
+      sendText(res, 400, `unknown model; expected one of ${modelList.models.map((m) => m.id).join(", ")}`);
       return;
     }
-    if (chat.running) {
-      sendText(res, 409, "a chat turn is already running");
+    if (busy !== null) {
+      sendText(res, 409, busy === name ? "Claude is already working on a turn, maybe in another tab." : `Claude is busy with ${busy}. Try again when that turn ends.`);
       return;
     }
-    if (model !== undefined) chat.setModel(model);
+    const chat = sessionFor(name);
+    if (model !== undefined) setModel(model);
+    busy = name;
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
     // A page that goes away mid-turn stops the turn rather than leaving it running unseen.
     res.on("close", () => {
@@ -187,52 +248,72 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
     const emit = (event: ChatEvent) => {
       if (!res.writableEnded) res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
     };
-    await chat.turn(message, specText, emit);
-    res.end();
+    try {
+      await chat.turn(message, specText, emit);
+    } finally {
+      busy = null;
+      res.end();
+    }
+  }
+
+  function setModel(id: string): void {
+    currentModel = id;
+    for (const session of sessions.values()) session.setModel(id);
   }
 
   async function chatSetModel(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const body = await readJson(req, res);
     if (!body) return;
     const { model } = body;
-    if (typeof model !== "string" || !chat.models.some((m) => m.id === model)) {
-      sendText(res, 400, `unknown model; expected one of ${chat.models.map((m) => m.id).join(", ")}`);
+    if (typeof model !== "string" || !modelList.models.some((m) => m.id === model)) {
+      sendText(res, 400, `unknown model; expected one of ${modelList.models.map((m) => m.id).join(", ")}`);
       return;
     }
-    if (chat.running) {
+    if (busy !== null) {
       sendText(res, 409, "the model can't change while a chat turn runs");
       return;
     }
-    chat.setModel(model);
+    setModel(model);
     res.writeHead(204).end();
   }
 
-  function chatState() {
+  function chatState(name: string) {
     const ratings = store.byKey();
+    const chat = sessions.get(name);
     return {
-      messages: chat.messages().map((m) => {
+      messages: (chat?.messages() ?? []).map((m) => {
         const rating = m.turnId ? ratings.get(`turn:${m.turnId}`)?.rating : undefined;
         return rating ? { ...m, rating } : m;
       }),
-      running: chat.running,
-      models: chat.models.map(({ id, name, note }) => ({ id, name, note })),
-      currentModel: chat.currentModel,
+      running: busy === name,
+      busy,
+      models: modelList.models.map(({ id, name, note }) => ({ id, name, note })),
+      currentModel,
     };
   }
 
-  async function chatStop(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  async function chatStop(name: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
     if (!(await readJson(req, res))) return;
-    chat.stop();
+    sessions.get(name)?.stop();
     res.writeHead(204).end();
   }
 
-  function chatReset(res: ServerResponse): void {
-    if (chat.running) {
+  function chatReset(name: string, res: ServerResponse): void {
+    if (busy === name) {
       sendText(res, 409, "stop the running chat turn first");
       return;
     }
-    chat.reset();
+    sessions.get(name)?.reset();
     res.writeHead(204).end();
+  }
+
+  /** Finds a finished turn in any diagram's conversation. */
+  function findTurn(turnId: string): { name: string; turn: NonNullable<ReturnType<ChatSession["turnRecord"]>> } | undefined {
+    for (const [name, session] of sessions) {
+      const turn = session.turnRecord(turnId);
+      if (turn) return { name, turn };
+    }
+    return undefined;
   }
 
   /** Checks the optional details of a rating; returns an error message or the details. */
@@ -268,12 +349,14 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
     if (subject === "diagram") {
       const { specText } = body;
       if (typeof specText !== "string" || specText.trim() === "") return sendText(res, 400, "expected specText: the spec being rated");
-      const snap = await snapshotOf(specText, catalogSources(), options.specPath);
+      const name = body.diagram ?? (workspace.mode === "file" ? workspace.list()[0]!.name : undefined);
+      if (typeof name !== "string" || !workspace.pathOf(name)) return sendText(res, 400, "expected diagram: the file name of the diagram being rated");
+      const snap = await snapshotOf(specText, catalogSources(), sourceNameOf(name));
       elementIds = snap.elements;
       input = {
         rating,
         subject,
-        specFile: options.specPath,
+        specFile: sourceNameOf(name),
         key: diagramKey(specText),
         spec: specText,
         ...(snap.drawio !== undefined ? { drawio: snap.drawio } : {}),
@@ -282,15 +365,16 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
       };
     } else if (subject === "turn") {
       const { turnId } = body;
-      const turn = typeof turnId === "string" ? chat.turnRecord(turnId) : undefined;
-      if (!turn) return sendText(res, 404, "no finished chat turn with that id");
-      const snap = await snapshotOf(turn.specAfter, catalogSources(), options.specPath);
-      const before = await snapshotOf(turn.specBefore, catalogSources(), options.specPath);
+      const found = typeof turnId === "string" ? findTurn(turnId) : undefined;
+      if (!found) return sendText(res, 404, "no finished chat turn with that id");
+      const { name, turn } = found;
+      const snap = await snapshotOf(turn.specAfter, catalogSources(), sourceNameOf(name));
+      const before = await snapshotOf(turn.specBefore, catalogSources(), sourceNameOf(name));
       elementIds = [...new Set([...snap.elements, ...before.elements])];
       input = {
         rating,
         subject,
-        specFile: options.specPath,
+        specFile: sourceNameOf(name),
         key: `turn:${turn.turnId}`,
         spec: turn.specAfter,
         before: turn.specBefore,
@@ -328,7 +412,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
       const before = store.snapshot(record.id, "before");
       return { record, spec: store.snapshot(record.id, "spec") ?? "", ...(before !== undefined ? { before } : {}) };
     });
-    const model = chat.models.find((m) => m.id === chat.currentModel)!;
+    const model = modelList.models.find((m) => m.id === currentModel)!;
     proposing = true;
     try {
       const proposals = await proposer.propose({ ratings, lessons: store.lessons(), model });
@@ -381,7 +465,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
     res.writeHead(204).end();
   }
 
-  async function saveSpec(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  async function saveSpec(path: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
     const body = await readJson(req, res);
     if (!body) return;
     const { text, baseVersion } = body;
@@ -389,20 +473,50 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
       sendText(res, 400, "expected { text: string, baseVersion: string }");
       return;
     }
-    const current = versionOf(readOrNull(specPath));
+    const current = versionOf(readOrNull(path));
     if (current !== baseVersion) {
       sendJson(res, 409, { version: current });
       return;
     }
     try {
-      writeAtomic(specPath, text);
+      writeAtomic(path, text);
     } catch (e) {
       sendText(res, 500, `cannot write spec: ${(e as Error).message}`);
       return;
     }
     const version = versionOf(text);
-    known.set(specPath, version);
+    known.set(path, version);
     sendJson(res, 200, { version });
+  }
+
+  function diagramsState() {
+    return { mode: workspace.mode, diagrams: workspace.list() };
+  }
+
+  async function createDiagram(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const body = await readJson(req, res);
+    if (!body) return;
+    if (workspace.mode === "file") return sendText(res, 405, "a single-file studio can't create diagrams; start it with a directory");
+    if (typeof body.name !== "string") return sendText(res, 400, "expected { name: string }");
+    const made = workspace.create(body.name, EXAMPLE_SPEC);
+    if (!made.ok) {
+      if (made.error === "exists") return sendText(res, 409, `${diagramFileName(body.name)} already exists; pick another name`);
+      return sendText(res, 400, "Give the diagram a name with letters or digits.");
+    }
+    known.set(workspace.pathOf(made.entry.name)!, versionOf(EXAMPLE_SPEC));
+    listChanged();
+    sendJson(res, 201, made.entry);
+  }
+
+  function deleteDiagram(name: string, res: ServerResponse): void {
+    if (workspace.mode === "file") return sendText(res, 405, "a single-file studio can't delete its spec");
+    if (busy === name) return sendText(res, 409, "stop the running chat turn first");
+    const path = workspace.pathOf(name)!;
+    workspace.delete(name);
+    known.delete(path);
+    sessions.delete(name);
+    listChanged();
+    res.writeHead(204).end();
   }
 
   function events(req: IncomingMessage, res: ServerResponse): void {
@@ -424,29 +538,49 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
     res.end(content);
   }
 
+  /** Routes under `/api/diagrams/:name`. */
+  function diagramRoute(name: string, sub: string, method: string, req: IncomingMessage, res: ServerResponse, fail: (e: unknown) => void): void {
+    const path = workspace.pathOf(name);
+    if (!path) return sendText(res, 404, "no such diagram");
+    if (sub === "" && method === "DELETE") return deleteDiagram(name, res);
+    if (sub === "/state" && method === "GET") return sendJson(res, 200, state(name, path));
+    if (sub === "/spec" && method === "PUT") return void saveSpec(path, req, res).catch(fail);
+    if (sub === "/chat" && method === "POST") return void chatTurn(name, req, res).catch(fail);
+    if (sub === "/chat" && method === "GET") return sendJson(res, 200, chatState(name));
+    if (sub === "/chat" && method === "DELETE") return chatReset(name, res);
+    if (sub === "/chat/stop" && method === "POST") return void chatStop(name, req, res).catch(fail);
+    if (["", "/state", "/spec", "/chat", "/chat/stop"].includes(sub)) return sendText(res, 405, "method not allowed");
+    sendText(res, 404, "not found");
+  }
+
   const server = createServer((req, res) => {
+    const path = new URL(req.url ?? "/", "http://localhost").pathname;
+    const method = req.method ?? "GET";
+    // Probes reach the pod by IP address, so the health check comes before the host check. It reveals nothing.
+    if (path === "/healthz" && method === "GET") return sendText(res, 200, "ok");
     if (!allowedHost(req.headers.host)) {
       sendText(res, 403, "forbidden host");
       return;
     }
-    const path = new URL(req.url ?? "/", "http://localhost").pathname;
-    const method = req.method ?? "GET";
     const asset = ASSETS[path];
     if (asset && method === "GET") return serveAsset(res, asset);
-    if (path === "/api/state" && method === "GET") return sendJson(res, 200, state());
-    if (path === "/api/spec" && method === "PUT") {
-      saveSpec(req, res).catch((e: unknown) => sendText(res, 500, (e as Error).message));
-      return;
-    }
     if (path === "/api/events" && method === "GET") return events(req, res);
     const fail = (e: unknown) => {
       if (res.headersSent) res.end();
       else sendText(res, 500, (e as Error).message);
     };
-    if (path === "/api/chat" && method === "POST") return void chatTurn(req, res).catch(fail);
-    if (path === "/api/chat" && method === "GET") return sendJson(res, 200, chatState());
-    if (path === "/api/chat" && method === "DELETE") return chatReset(res);
-    if (path === "/api/chat/stop" && method === "POST") return void chatStop(req, res).catch(fail);
+    if (path === "/api/diagrams" && method === "GET") return sendJson(res, 200, diagramsState());
+    if (path === "/api/diagrams" && method === "POST") return void createDiagram(req, res).catch(fail);
+    const diagram = /^\/api\/diagrams\/([^/]+)(\/.*)?$/.exec(path);
+    if (diagram) {
+      let name: string;
+      try {
+        name = decodeURIComponent(diagram[1]!);
+      } catch {
+        return sendText(res, 404, "no such diagram");
+      }
+      return diagramRoute(name, diagram[2] ?? "", method, req, res, fail);
+    }
     if (path === "/api/chat/model" && method === "PUT") return void chatSetModel(req, res).catch(fail);
     if (path === "/api/feedback" && method === "POST") return void saveFeedback(req, res).catch(fail);
     if (path === "/api/feedback" && method === "GET") return sendJson(res, 200, { records: store.list(), dir: store.dir });
@@ -465,7 +599,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
     if (path === "/api/lessons" && method === "PUT") return void saveLessons(req, res).catch(fail);
     if (path === "/api/lessons/propose" && method === "POST") return void proposeLessons(req, res).catch(fail);
     if (path === "/api/lessons/decide" && method === "POST") return void decideLessons(req, res).catch(fail);
-    const routes = ["/api/state", "/api/spec", "/api/events", "/api/chat", "/api/chat/stop", "/api/chat/model", "/api/feedback", "/api/lessons", "/api/lessons/propose", "/api/lessons/decide"];
+    const routes = ["/healthz", "/api/events", "/api/diagrams", "/api/chat/model", "/api/feedback", "/api/lessons", "/api/lessons/propose", "/api/lessons/decide"];
     if (asset || routes.includes(path)) {
       sendText(res, 405, "method not allowed");
       return;
@@ -473,42 +607,79 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
     sendText(res, 404, "not found");
   });
 
+  /** Tells pages the diagram list changed, if it did. */
+  function listChanged(): void {
+    if (workspace.mode === "file") return;
+    const next = listingKey(workspace.list());
+    if (next === listing) return;
+    listing = next;
+    broadcast("diagrams", {});
+  }
+
+  /** Re-reads the diagrams after file events: reports new, removed and retitled diagrams, and changed content. */
+  function rescan(): void {
+    for (const d of workspace.list()) {
+      const path = workspace.pathOf(d.name);
+      if (!path) continue;
+      let version: string;
+      try {
+        version = versionOf(readOrNull(path));
+      } catch {
+        continue;
+      }
+      if (known.get(path) === version) continue;
+      const seen = known.has(path);
+      known.set(path, version);
+      if (seen || workspace.mode === "file") broadcast("spec", { diagram: d.name, version });
+    }
+    listChanged();
+  }
+
   // Watch directories rather than files: editors and git often save by renaming a
   // new file over the old one, which ends a watch on the old file.
   const timers = new Map<string, NodeJS.Timeout>();
-  function recheck(file: string): void {
-    clearTimeout(timers.get(file));
+  function debounce(key: string, fn: () => void): void {
+    clearTimeout(timers.get(key));
     timers.set(
-      file,
+      key,
       setTimeout(() => {
-        timers.delete(file);
-        let version: string;
-        try {
-          version = versionOf(readOrNull(file));
-        } catch {
-          return;
-        }
-        if (known.get(file) === version) return;
-        known.set(file, version);
-        if (file === specPath) broadcast("spec", { version });
-        else broadcast("catalog", { name: options.catalogPaths[catalogPaths.indexOf(file)] });
+        timers.delete(key);
+        fn();
       }, settleMs),
     );
   }
 
+  function recheckCatalog(file: string): void {
+    debounce(file, () => {
+      let version: string;
+      try {
+        version = versionOf(readOrNull(file));
+      } catch {
+        return;
+      }
+      if (known.get(file) === version) return;
+      known.set(file, version);
+      broadcast("catalog", { name: options.catalogPaths[catalogPaths.indexOf(file)] });
+    });
+  }
+
+  const specFile = options.specPath ? basename(resolve(options.specPath)) : undefined;
   const byDir = new Map<string, string[]>();
-  for (const file of [specPath, ...catalogPaths]) {
+  for (const file of catalogPaths) {
     const dir = dirname(file);
     byDir.set(dir, [...(byDir.get(dir) ?? []), file]);
   }
+  if (!byDir.has(workspace.dir)) byDir.set(workspace.dir, []);
   const watchers: FSWatcher[] = [];
   try {
     for (const [dir, files] of byDir) {
       watchers.push(
         watch(dir, (_event, filename) => {
+          const changed = filename?.toString();
           for (const file of files) {
-            if (!filename || basename(file) === filename.toString()) recheck(file);
+            if (!changed || basename(file) === changed) recheckCatalog(file);
           }
+          if (dir === workspace.dir && (!changed || !specFile || changed === specFile)) debounce("\0diagrams", rescan);
         }),
       );
     }
@@ -520,7 +691,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
   try {
     await new Promise<void>((resolveListen, reject) => {
       server.once("error", reject);
-      server.listen(options.port, "127.0.0.1", () => {
+      server.listen(options.port, listenHost, () => {
         server.off("error", reject);
         resolveListen();
       });
@@ -529,19 +700,25 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
     for (const w of watchers) w.close();
     throw e;
   }
-  port = (server.address() as AddressInfo).port;
+  const port = (server.address() as AddressInfo).port;
 
   return {
     port,
-    url: `http://127.0.0.1:${port}/`,
+    host: listenHost,
+    url: `http://${isLoopbackAddress(listenHost) ? "127.0.0.1" : listenHost}:${port}/`,
     close: () =>
       new Promise<void>((resolveClose) => {
         for (const w of watchers) w.close();
         for (const t of timers.values()) clearTimeout(t);
-        chat.stop();
+        for (const session of sessions.values()) session.stop();
         for (const client of clients) client.end();
         server.close(() => resolveClose());
         server.closeAllConnections();
       }),
   };
+}
+
+/** What makes two diagram listings differ for the page: names and titles, not modification times. */
+function listingKey(list: readonly DiagramEntry[]): string {
+  return JSON.stringify(list.map((d) => [d.name, d.title]).sort());
 }
