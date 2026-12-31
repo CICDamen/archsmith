@@ -31,6 +31,36 @@ The studio SHALL answer `GET /healthz` with status 200 and a body that reveals n
 - **WHEN** a probe sends `GET /healthz` with `Host: 10.42.0.17:4321`
 - **THEN** the studio responds with status 200
 
+### Requirement: Sign-in
+When `ARCHSMITH_USERNAME` and `ARCHSMITH_PASSWORD` are both set, the studio SHALL serve only the health check, a sign-in page and the assets that page and app installation need until the request carries a valid session. A page request without a session SHALL be redirected to the sign-in page, which returns to the requested address after signing in; any other request SHALL get status 401. Setting only one of the two SHALL be refused at startup. Without either, the studio SHALL have no sign-in.
+
+#### Scenario: Open without a session
+- **WHEN** a browser without a session opens `/?d=checkout.arch.yaml`
+- **THEN** it is redirected to the sign-in page, and after signing in it opens `checkout.arch.yaml`
+
+#### Scenario: Wrong password
+- **WHEN** the user signs in with a wrong password
+- **THEN** the sign-in page shows that the username and password don't match, keeps the username, and sets no cookie
+
+#### Scenario: Session ends while the page is open
+- **WHEN** the session ends while the studio page is open and the page next calls the server
+- **THEN** the page opens the sign-in page, which returns to the same diagram afterwards
+
+### Requirement: Sign-in sessions
+Signing in with the configured username and password SHALL set an `HttpOnly`, `SameSite=Lax` session cookie that lasts 30 days, marked `Secure` behind an HTTPS proxy, and signed with a key that is kept in the feedback directory and depends on the password. After 10 failed attempts within 15 minutes the studio SHALL refuse further attempts for the rest of that window.
+
+#### Scenario: Too many failures
+- **WHEN** 10 sign-in attempts fail within 15 minutes
+- **THEN** the next attempt gets status 429, even with the right password
+
+#### Scenario: Password changed
+- **WHEN** the studio restarts with a new password
+- **THEN** sessions signed before the change are no longer valid
+
+#### Scenario: Sign out
+- **WHEN** the user clicks the sign-out button in the top bar
+- **THEN** the session cookie is cleared and the sign-in page opens
+
 ### Requirement: Installable app
 The page SHALL link a web app manifest that names the app archsmith, opens in its own window, starts at the studio's root address, and offers icons of at least 192 and 512 pixels, and SHALL offer an Apple touch icon, so browsers can install it as an app.
 

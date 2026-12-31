@@ -1,4 +1,4 @@
-import { FileCode2, MessageSquareHeart, Save } from "lucide-react";
+import { FileCode2, LogOut, MessageSquareHeart, Save } from "lucide-react";
 import type { ReactNode } from "react";
 import type { StudioState } from "../controller.js";
 import type { Rating } from "../feedback-controller.js";
@@ -7,6 +7,8 @@ import { RatingButtons } from "./RatingButtons.js";
 
 interface Props {
   specPath: string;
+  /** Offer to sign out: the studio asks for a sign-in. */
+  signOut: boolean;
   /** The diagram menu, in place of the file name. */
   menu: ReactNode;
   state: Readonly<StudioState>;
@@ -23,7 +25,7 @@ interface Props {
   onToggleFeedback(): void;
 }
 
-export function TopBar({ specPath, menu, state, specOpen, onToggleSpec, onSave, onOpenAt, rating, canRate, onRate, feedbackOpen, onToggleFeedback }: Props) {
+export function TopBar({ specPath, signOut, menu, state, specOpen, onToggleSpec, onSave, onOpenAt, rating, canRate, onRate, feedbackOpen, onToggleFeedback }: Props) {
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 bg-white px-3 sm:gap-3 sm:px-4">
       <span className="flex shrink-0 items-center gap-2 text-[15px] font-semibold tracking-tight">
@@ -80,6 +82,18 @@ export function TopBar({ specPath, menu, state, specOpen, onToggleSpec, onSave, 
           <Save className="size-4" aria-hidden="true" />
           <span className="max-sm:sr-only">{state.saving ? "Saving…" : "Save"}</span>
         </button>
+        {signOut && (
+          <form method="post" action="/logout" className="flex">
+            <button
+              type="submit"
+              title="Sign out"
+              className="flex size-8 items-center justify-center rounded-md text-graphite hover:bg-paper hover:text-ink focus-visible:outline-2 focus-visible:outline-cobalt"
+            >
+              <LogOut className="size-4" aria-hidden="true" />
+              <span className="sr-only">Sign out</span>
+            </button>
+          </form>
+        )}
       </div>
     </header>
   );

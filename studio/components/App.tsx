@@ -21,6 +21,8 @@ export interface Studio {
   specPath: string;
   /** The open diagram's file name. */
   diagram: string;
+  /** True when the studio asks for a sign-in. */
+  signIn: boolean;
   diagramsStore: Store<DiagramList>;
   /** Leaves for another address without the unsaved-changes prompt; callers ask first. */
   go(address: string): void;
@@ -136,6 +138,7 @@ export function App({ studio }: { studio: Studio }) {
     <div className="flex h-full flex-col">
       <TopBar
         specPath={studio.specPath}
+        signOut={studio.signIn}
         menu={
           <DiagramMenu
             current={studio.diagram}

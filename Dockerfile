@@ -30,4 +30,5 @@ USER 1000:1000
 EXPOSE 4321
 # Works with a read-only root filesystem: the writable paths are /tmp and the /workspace mount.
 # ARCHSMITH_ALLOWED_HOSTS names the host the proxy forwards.
+# ARCHSMITH_USERNAME and ARCHSMITH_PASSWORD, set together, make the studio ask for a sign-in.
 CMD ["node", "dist/cli/main.js", "studio", "/workspace", "--host", "0.0.0.0", "--no-open"]

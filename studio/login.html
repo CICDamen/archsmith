@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sign in · archsmith studio</title>
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="apple-mobile-web-app-title" content="archsmith" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/icons/favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/studio.css" />
+  </head>
+  <body class="h-full">
+    <div class="flex h-full flex-col">
+      <header class="flex h-12 shrink-0 items-center gap-3 bg-white px-4">
+        <span class="flex items-center gap-2 text-[15px] font-semibold tracking-tight">
+          <img src="/icons/logo.svg" alt="" class="size-6" />
+          archsmith
+        </span>
+      </header>
+      <main class="flex flex-1 items-center justify-center bg-paper p-4">
+        <section class="w-[min(22rem,100%)] rounded-lg border border-rule bg-white p-5 shadow-sm">
+          <h1 class="text-base font-medium">Sign in</h1>
+          <p class="mt-1 mb-4 text-sm text-graphite">Sign in to open your diagrams.</p>
+          <form method="post" action="/login" class="flex flex-col gap-3">
+            <input type="hidden" name="next" value="{{next}}" />
+            <label class="flex flex-col gap-1.5 text-sm">
+              Username
+              <input
+                name="username"
+                value="{{username}}"
+                autocomplete="username"
+                autocapitalize="none"
+                spellcheck="false"
+                required
+                autofocus
+                class="h-9 rounded-md border border-rule px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-cobalt"
+              />
+            </label>
+            <label class="flex flex-col gap-1.5 text-sm">
+              Password
+              <input
+                name="password"
+                type="password"
+                autocomplete="current-password"
+                required
+                class="h-9 rounded-md border border-rule px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-cobalt"
+              />
+            </label>
+            <p role="alert" class="text-sm text-amber"{{errorHidden}}>{{error}}</p>
+            <button
+              type="submit"
+              class="mt-1 h-9 rounded-md bg-ink px-3 text-sm text-white hover:bg-ink/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cobalt"
+            >
+              Sign in
+            </button>
+          </form>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>

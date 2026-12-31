@@ -8,6 +8,7 @@ import { EXAMPLE_SPEC } from "../spec/example.js";
 import { ChatSession, ChatTurnError, SdkChatModel, type ChatEvent, type ChatModel } from "./chat.js";
 import { chatModelList } from "./chat-models.js";
 import { diagramKey, snapshotOf } from "./feedback.js";
+import { SESSION_COOKIE, StudioAuth, type StudioLogin } from "./studio-auth.js";
 import { FEEDBACK_ID, FEEDBACK_TAGS, FeedbackStore, type FeedbackTag, type NewFeedback } from "./feedback-store.js";
 import { catalogIcons, iconReaderFor, writeAtomic } from "./files.js";
 import { diagramFileName, Workspace, type DiagramEntry } from "./workspace.js";
@@ -38,6 +39,8 @@ export interface StudioServerOptions {
   feedbackDir?: string;
   /** The backend behind "Learn from feedback". Defaults to Claude through the SDK. */
   lessonProposer?: LessonProposer;
+  /** The account that must sign in before anything but the sign-in page is served. Without it, there is no sign-in. */
+  login?: StudioLogin;
 }
 
 export interface StudioServer {
@@ -88,6 +91,16 @@ const ASSETS: Record<string, { file: string; type: string }> = {
   "/icons/icon-512.png": { file: "icons/icon-512.png", type: "image/png" },
   "/icons/icon-maskable-512.png": { file: "icons/icon-maskable-512.png", type: "image/png" },
 };
+
+/** What the sign-in page needs without a session: its stylesheet, icons and the app manifest, which browsers fetch without cookies. */
+const PUBLIC_ASSETS = new Set(Object.keys(ASSETS).filter((p) => p === "/studio.css" || p === "/manifest.webmanifest" || p.startsWith("/icons/")));
+
+const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** A same-site path to return to after signing in, or `/`. */
+function returnPath(next: string | null | undefined): string {
+  return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/";
+}
 
 /** A file's version: the SHA-256 of its content, or `missing` when it doesn't exist. */
 export function versionOf(text: string | null): string {
@@ -193,6 +206,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
   }
 
   const store = new FeedbackStore(resolve(options.feedbackDir ?? join(workspace.dir, ".archsmith")));
+  const auth = options.login ? new StudioAuth(options.login, store.dir) : undefined;
   const proposer = options.lessonProposer ?? new SdkLessonProposer();
   const catalogSources = () =>
     catalogPaths.map((p, i) => ({ text: readOrNull(p) ?? "", name: options.catalogPaths[i]!, readIcon: iconReaderFor(p) }));
@@ -538,6 +552,69 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
     res.end(content);
   }
 
+  function loginPage(res: ServerResponse, status: number, next: string, error = "", username = ""): void {
+    let page: string;
+    try {
+      page = readFileSync(join(options.assetsDir, "login.html"), "utf8");
+    } catch {
+      return sendText(res, 500, `studio page not built: login.html is missing from ${options.assetsDir}`);
+    }
+    page = page.replace("{{next}}", escapeHtml(next)).replace("{{username}}", escapeHtml(username)).replace("{{errorHidden}}", error ? "" : " hidden").replace("{{error}}", escapeHtml(error));
+    res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+    res.end(page);
+  }
+
+  /** The session cookie's attributes; Secure when the request came in over HTTPS through a proxy. */
+  function cookieAttributes(req: IncomingMessage, maxAge: number): string {
+    const https = String(req.headers["x-forwarded-proto"] ?? "").split(",")[0]!.trim() === "https";
+    return `Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${https ? "; Secure" : ""}`;
+  }
+
+  /** True when a form post comes from a page of the studio itself, or names no origin. */
+  function sameOrigin(req: IncomingMessage): boolean {
+    const origin = req.headers.origin;
+    if (!origin) return true;
+    try {
+      return new URL(origin).host.toLowerCase() === (req.headers.host ?? "").toLowerCase();
+    } catch {
+      return false;
+    }
+  }
+
+  async function signIn(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    if (!auth) return void res.writeHead(303, { location: "/" }).end();
+    if (!sameOrigin(req)) return sendText(res, 403, "sign in from the studio's own page");
+    if (!(req.headers["content-type"] ?? "").startsWith("application/x-www-form-urlencoded")) return sendText(res, 415, "expected a form post");
+    const form = new URLSearchParams(await readBody(req));
+    const next = returnPath(form.get("next"));
+    const wait = auth.retryAfter();
+    if (wait > 0) {
+      res.setHeader("retry-after", String(wait));
+      return loginPage(res, 429, next, `Too many failed attempts. Try again in ${Math.ceil(wait / 60)} minutes.`, form.get("username") ?? "");
+    }
+    const session = auth.signIn(form.get("username") ?? "", form.get("password") ?? "");
+    if (!session) return loginPage(res, 401, next, "That username and password don't match.", form.get("username") ?? "");
+    res.writeHead(303, { location: next, "set-cookie": `${SESSION_COOKIE}=${session}; ${cookieAttributes(req, auth.maxAgeSeconds)}`, "cache-control": "no-store" });
+    res.end();
+  }
+
+  function signOut(req: IncomingMessage, res: ServerResponse): void {
+    if (!sameOrigin(req)) return sendText(res, 403, "sign out from the studio's own page");
+    res.writeHead(303, { location: auth ? "/login" : "/", "set-cookie": `${SESSION_COOKIE}=; ${cookieAttributes(req, 0)}`, "cache-control": "no-store" });
+    res.end();
+  }
+
+  /** Answers a request that needs a session but has none: pages go to the sign-in page, the API answers 401. */
+  function needSession(req: IncomingMessage, res: ServerResponse, path: string): void {
+    if (req.method === "GET" && (path === "/" || path === "/index.html")) {
+      const url = new URL(req.url ?? "/", "http://localhost");
+      const next = url.pathname + url.search;
+      res.writeHead(303, { location: next === "/" ? "/login" : `/login?next=${encodeURIComponent(next)}`, "cache-control": "no-store" });
+      return void res.end();
+    }
+    sendText(res, 401, "sign in first");
+  }
+
   /** Routes under `/api/diagrams/:name`. */
   function diagramRoute(name: string, sub: string, method: string, req: IncomingMessage, res: ServerResponse, fail: (e: unknown) => void): void {
     const path = workspace.pathOf(name);
@@ -562,13 +639,23 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
       sendText(res, 403, "forbidden host");
       return;
     }
-    const asset = ASSETS[path];
-    if (asset && method === "GET") return serveAsset(res, asset);
-    if (path === "/api/events" && method === "GET") return events(req, res);
     const fail = (e: unknown) => {
       if (res.headersSent) res.end();
       else sendText(res, 500, (e as Error).message);
     };
+    if (path === "/login" && method === "GET") {
+      const next = returnPath(new URL(req.url ?? "/", "http://localhost").searchParams.get("next"));
+      if (!auth || auth.hasSession(req.headers.cookie)) return void res.writeHead(303, { location: next }).end();
+      return loginPage(res, 200, next);
+    }
+    if (path === "/login" && method === "POST") return void signIn(req, res).catch(fail);
+    if (path === "/logout" && method === "POST") return signOut(req, res);
+    const asset = ASSETS[path];
+    if (asset && method === "GET" && PUBLIC_ASSETS.has(path)) return serveAsset(res, asset);
+    if (auth && !auth.hasSession(req.headers.cookie)) return needSession(req, res, path);
+    if (path === "/api/session" && method === "GET") return sendJson(res, 200, { signIn: auth !== undefined });
+    if (asset && method === "GET") return serveAsset(res, asset);
+    if (path === "/api/events" && method === "GET") return events(req, res);
     if (path === "/api/diagrams" && method === "GET") return sendJson(res, 200, diagramsState());
     if (path === "/api/diagrams" && method === "POST") return void createDiagram(req, res).catch(fail);
     const diagram = /^\/api\/diagrams\/([^/]+)(\/.*)?$/.exec(path);
@@ -599,7 +686,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
     if (path === "/api/lessons" && method === "PUT") return void saveLessons(req, res).catch(fail);
     if (path === "/api/lessons/propose" && method === "POST") return void proposeLessons(req, res).catch(fail);
     if (path === "/api/lessons/decide" && method === "POST") return void decideLessons(req, res).catch(fail);
-    const routes = ["/healthz", "/api/events", "/api/diagrams", "/api/chat/model", "/api/feedback", "/api/lessons", "/api/lessons/propose", "/api/lessons/decide"];
+    const routes = ["/healthz", "/login", "/logout", "/api/session", "/api/events", "/api/diagrams", "/api/chat/model", "/api/feedback", "/api/lessons", "/api/lessons/propose", "/api/lessons/decide"];
     if (asset || routes.includes(path)) {
       sendText(res, 405, "method not allowed");
       return;

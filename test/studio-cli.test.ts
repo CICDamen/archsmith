@@ -200,6 +200,22 @@ describe("archsmith studio", () => {
       expect(await run.exit).toBe(0);
     });
 
+    test("ARCHSMITH_USERNAME and ARCHSMITH_PASSWORD turn on sign-in", async () => {
+      const run = studio([".", "--host", "0.0.0.0", "--port", "0"], { ARCHSMITH_USERNAME: "casper", ARCHSMITH_PASSWORD: "secret pass" });
+      const port = Number((await waitFor(run, /listening on 0\.0\.0\.0:(\d+)/))[1]);
+      await waitFor(run, /Sign-in: required, as casper/);
+      expect(run.stdout).not.toContain("secret pass");
+      expect(await get(port, "/api/diagrams", "localhost")).toBe(401);
+      child!.kill("SIGTERM");
+      expect(await run.exit).toBe(0);
+    });
+
+    test.each([{ ARCHSMITH_USERNAME: "casper" }, { ARCHSMITH_PASSWORD: "secret pass" }])("sign-in needs both a username and a password (%j)", async (env) => {
+      const run = studio([".", "--no-open", "--port", "0"], env);
+      expect(await run.exit).toBe(1);
+      expect(run.stderr).toContain("set both ARCHSMITH_USERNAME and ARCHSMITH_PASSWORD");
+    });
+
     test("an allowed host that isn't a host name is refused", async () => {
       const run = studio([".", "--no-open", "--port", "0", "--allowed-host", "https://archsmith.example.com/"]);
       expect(await run.exit).toBe(1);
