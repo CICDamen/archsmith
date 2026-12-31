@@ -46,7 +46,7 @@
   - the page lists the workspace
   - creating a diagram writes the file to the mount
   - one chat turn edits it
-- [ ] 5.2 Add `.github/workflows/ci.yml` (install, typecheck, test) and `images.yml` (buildx, `:main` and `:<version>-<sha12>` to GHCR, GitHub Actions cache), with actions pinned by SHA. Verify CI passes on this change's pull request. Describe the images workflow and the one-off "make the package public" step in `docs/studio.md` under hosting.
+- [x] 5.2 Add `.github/workflows/ci.yml` (install, typecheck, test) and `images.yml` (buildx, `:main` and `:<version>-<sha12>` to GHCR, GitHub Actions cache), with actions pinned by SHA. Verify CI passes on this change's pull request. Describe the images workflow and the one-off "make the package public" step in `docs/studio.md` under hosting.
 
 ## 6. Homelab workload (cicdamen-infra/homelab-k3s)
 
