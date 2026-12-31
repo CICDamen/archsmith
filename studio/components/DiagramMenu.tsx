@@ -45,7 +45,7 @@ export function DiagramMenu({ current, list, dirty, busy, go, onCreate, onDelete
   };
 
   return (
-    <div className="relative min-w-0" ref={box}>
+    <div className="relative flex min-w-0" ref={box}>
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}

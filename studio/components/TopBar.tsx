@@ -25,20 +25,22 @@ interface Props {
 
 export function TopBar({ specPath, menu, state, specOpen, onToggleSpec, onSave, onOpenAt, rating, canRate, onRate, feedbackOpen, onToggleFeedback }: Props) {
   return (
-    <header className="flex h-12 shrink-0 items-center gap-3 bg-white px-4">
-      <span className="flex items-center gap-2 text-[15px] font-semibold tracking-tight">
-        <img src="/icons/logo.svg" alt="" className="size-6" />
-        archsmith
+    <header className="flex h-12 shrink-0 items-center gap-2 bg-white px-3 sm:gap-3 sm:px-4">
+      <span className="flex shrink-0 items-center gap-2 text-[15px] font-semibold tracking-tight">
+        <img src="/icons/logo.svg" alt="archsmith" className="size-6" />
+        <span className="hidden sm:inline" aria-hidden="true">
+          archsmith
+        </span>
       </span>
-      <span className="h-4 w-px bg-rule" aria-hidden="true" />
-      {menu}
+      <span className="hidden h-4 w-px bg-rule sm:block" aria-hidden="true" />
+      <div className="flex min-w-0">{menu}</div>
       {state.dirty && (
-        <span className="flex shrink-0 items-center gap-1.5 text-xs text-graphite">
+        <span className="flex shrink-0 items-center gap-1.5 text-xs text-graphite" title="Unsaved">
           <span className="size-1.5 rounded-full bg-amber" aria-hidden="true" />
-          Unsaved
+          <span className="max-sm:sr-only">Unsaved</span>
         </span>
       )}
-      <div className="ml-auto flex shrink-0 items-center gap-2">
+      <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
         <ProblemsPopover specPath={specPath} diagnostics={state.diagnostics} onOpenAt={onOpenAt} />
         <RatingButtons
           current={rating}
@@ -50,33 +52,33 @@ export function TopBar({ specPath, menu, state, specOpen, onToggleSpec, onSave, 
           type="button"
           onClick={onToggleFeedback}
           aria-pressed={feedbackOpen}
-          className={`flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-cobalt ${
+          className={`flex h-8 items-center gap-1.5 rounded-md px-2 text-sm sm:px-2.5 focus-visible:outline-2 focus-visible:outline-cobalt ${
             feedbackOpen ? "bg-ink text-white" : "text-ink hover:bg-paper"
           }`}
         >
           <MessageSquareHeart className="size-4" aria-hidden="true" />
-          Feedback
+          <span className="max-sm:sr-only">Feedback</span>
         </button>
         <button
           type="button"
           onClick={onToggleSpec}
           aria-pressed={specOpen}
-          className={`flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-cobalt ${
+          className={`flex h-8 items-center gap-1.5 rounded-md px-2 text-sm sm:px-2.5 focus-visible:outline-2 focus-visible:outline-cobalt ${
             specOpen ? "bg-ink text-white" : "text-ink hover:bg-paper"
           }`}
         >
           <FileCode2 className="size-4" aria-hidden="true" />
-          Spec
+          <span className="max-sm:sr-only">Spec</span>
         </button>
         <button
           type="button"
           onClick={onSave}
           disabled={state.saving || state.turnRunning}
-          className="flex h-8 items-center gap-1.5 rounded-md border border-rule px-2.5 text-sm hover:bg-paper disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-cobalt"
+          className="flex h-8 items-center gap-1.5 rounded-md border border-rule px-2 text-sm sm:px-2.5 hover:bg-paper disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-cobalt"
           title="Save (⌘S)"
         >
           <Save className="size-4" aria-hidden="true" />
-          {state.saving ? "Saving…" : "Save"}
+          <span className="max-sm:sr-only">{state.saving ? "Saving…" : "Save"}</span>
         </button>
       </div>
     </header>

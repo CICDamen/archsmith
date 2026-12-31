@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { MessagesSquare, Workflow } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { SpecElement } from "../../src/index.js";
 import type { ChatController, ChatState } from "../chat-controller.js";
 import type { SpecEditor } from "../codemirror.js";
@@ -59,6 +60,8 @@ export function App({ studio }: { studio: Studio }) {
   const { connected } = useStore(studio.connection);
   const diagrams = useStore(studio.diagramsStore);
   const [specOpen, setSpecOpen] = useState(false);
+  /** Which pane a phone shows; wider screens show both side by side. */
+  const [pane, setPane] = useState<"diagram" | "chat">("diagram");
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [details, setDetails] = useState<Details | null>(null);
   const [flash, setFlash] = useState<{ text: string; error: boolean } | null>(null);
@@ -124,6 +127,7 @@ export function App({ studio }: { studio: Studio }) {
 
   const openAt = (line: number, column?: number) => {
     setSpecOpen(true);
+    setPane("diagram");
     // Wait for the drawer to be visible before moving focus into it.
     requestAnimationFrame(() => studio.editor.goTo(line, column));
   };
@@ -145,14 +149,20 @@ export function App({ studio }: { studio: Studio }) {
         }
         state={state}
         specOpen={specOpen}
-        onToggleSpec={() => setSpecOpen((o) => !o)}
+        onToggleSpec={() => {
+          setSpecOpen((o) => !o);
+          setPane("diagram");
+        }}
         onSave={() => void studio.controller.save()}
         onOpenAt={openAt}
         rating={diagramRating}
         canRate={ratedText !== null && ratedText.trim() !== "" && !chat.running}
         onRate={(r) => ratedText !== null && void rate({ subject: "diagram", specText: ratedText }, r, "the diagram")}
         feedbackOpen={feedbackOpen}
-        onToggleFeedback={() => setFeedbackOpen((o) => !o)}
+        onToggleFeedback={() => {
+          setFeedbackOpen((o) => !o);
+          setPane("diagram");
+        }}
       />
       <div className="relative h-0.5 overflow-hidden bg-rule" aria-hidden="true">
         {chat.running && <div className="scan-line absolute inset-y-0 left-0 w-1/4 bg-cobalt" />}
@@ -165,7 +175,7 @@ export function App({ studio }: { studio: Studio }) {
         onKeep={() => studio.controller.keepMine()}
       />
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <main className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
+        <main className={`relative min-h-0 min-w-0 flex-1 overflow-hidden ${pane === "chat" ? "max-md:hidden" : ""}`}>
           <Canvas embed={studio.embed} state={state} />
           <SpecDrawer open={specOpen} editor={studio.editor} specPath={studio.specPath} locked={state.turnRunning} onClose={() => setSpecOpen(false)} />
           <FeedbackPanel
@@ -191,8 +201,19 @@ export function App({ studio }: { studio: Studio }) {
           state={chat}
           recordFor={(turnId) => feedback.records.find((r) => r.key === `turn:${turnId}`)}
           onRate={(turnId, r) => void rate({ subject: "turn", turnId }, r, "Claude's reply")}
+          hiddenOnPhone={pane === "diagram"}
         />
       </div>
+      <nav aria-label="Panes" className="flex shrink-0 border-t border-rule bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
+        <PaneTab label="Diagram" active={pane === "diagram"} onClick={() => setPane("diagram")} icon={<Workflow className="size-5" aria-hidden="true" />} />
+        <PaneTab
+          label="Chat"
+          active={pane === "chat"}
+          onClick={() => setPane("chat")}
+          icon={<MessagesSquare className="size-5" aria-hidden="true" />}
+          busy={chat.running}
+        />
+      </nav>
       {details && (
         <FeedbackDialog
           subject={details.subject}
@@ -206,5 +227,22 @@ export function App({ studio }: { studio: Studio }) {
         />
       )}
     </div>
+  );
+}
+
+function PaneTab({ label, active, onClick, icon, busy = false }: { label: string; active: boolean; onClick(): void; icon: ReactNode; busy?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`relative flex h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs focus-visible:outline-2 focus-visible:outline-cobalt ${
+        active ? "text-cobalt" : "text-graphite"
+      }`}
+    >
+      {icon}
+      {label}
+      {busy && <span className="absolute right-[calc(50%-1.25rem)] top-2.5 size-2 rounded-full bg-cobalt" title="Claude is working" />}
+    </button>
   );
 }
