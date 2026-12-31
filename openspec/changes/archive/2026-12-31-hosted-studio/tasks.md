@@ -34,7 +34,7 @@
 ## 4. Installable app
 
 - [x] 4.1 Put the chosen icon (this change's `logo.svg`) in `studio/icons/`, show it beside the name in the top bar, check it at 16 px in a browser tab (thicken strokes and grow the blocks for the favicon if they blur), add `scripts/build-icons.mjs` (with `@resvg/resvg-js` as a dev dependency) and commit the 180, 192, 512 and maskable 512 PNGs. Verify the script reproduces the committed files.
-- [ ] 4.2 Add `manifest.webmanifest`, the `index.html` links (manifest, `apple-touch-icon`, `theme-color`, `apple-mobile-web-app-title`), and the server asset entries (design §8). Verify:
+- [x] 4.2 Add `manifest.webmanifest`, the `index.html` links (manifest, `apple-touch-icon`, `theme-color`, `apple-mobile-web-app-title`), and the server asset entries (design §8). Verify:
   - a server test fetches the manifest and every icon it names
   - in Safari, File > Add to Dock gives an archsmith app with the icon that opens the studio in its own window
   - the installing steps are documented in `docs/studio.md`
@@ -50,8 +50,8 @@
 
 ## 6. Homelab workload (cicdamen-infra/homelab-k3s)
 
-- [ ] 6.1 On a branch in `~/homelab-k3s`, add `apps/archsmith.yaml`, and `workloads/archsmith/` with namespace, PVC, Deployment and Service, NetworkPolicy, ingress with the `tailscale-only` middleware, kustomization with the digest-pinned image, and a README with the Secret and DNS steps (design §11). Add the Renovate rule. Verify that `kubectl kustomize workloads/archsmith` renders, and that the repo's own checks in `tests/` pass.
-- [ ] 6.2 After the image is public and the homelab PR is merged, and the user has created the `archsmith-model` Secret and the DNS record, verify on the tailnet:
+- [x] 6.1 On a branch in `~/homelab-k3s`, add `apps/archsmith.yaml`, and `workloads/archsmith/` with namespace, PVC, Deployment and Service, NetworkPolicy, ingress with the `tailscale-only` middleware, kustomization with the digest-pinned image, and a README with the Secret and DNS steps (design §11). Add the Renovate rule. Verify that `kubectl kustomize workloads/archsmith` renders, and that the repo's own checks in `tests/` pass.
+- [x] 6.2 After the image is public and the homelab PR is merged, and the user has created the `archsmith-model` Secret and the DNS record, verify on the tailnet:
   - `https://archsmith.casperdamen.eu` loads with a valid certificate
   - a diagram can be created
   - one chat turn on the subscription edits it
